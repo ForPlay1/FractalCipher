@@ -7,91 +7,71 @@ import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 import java.io.File;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 
-/**
- * Разрешает конфликты имён файлов при сохранении (диалог в стиле проводника Windows).
- * <p>
- * Класс инкапсулирует логику сравнения имён исходных и целевых файлов,
- * а также отображение модального окна для выбора действия пользователем
- * (заменить, пропустить или применить решение ко всем оставшимся конфликтам).
- * </p>
- */
 public class FileConflictResolver {
 
-    /**
-     * Результат одного диалога разрешения конфликта.
-     *
-     * @param replace    {@code true}, если пользователь выбрал «Заменить»; {@code false} для «Пропустить».
-     * @param applyToAll {@code true}, если нужно применить это же действие ко всем оставшимся конфликтам.
-     */
+    private static final DateTimeFormatter DATE_FMT =
+            DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm").withZone(ZoneId.systemDefault());
+
     public record ConflictChoice(boolean replace, boolean applyToAll) {}
 
-    /**
-     * Обнаруживает конфликты имён в целевой папке и спрашивает пользователя, как их разрешить.
-     *
-     * @param selectedFile исходный файл или папка (может быть {@code null}, если режим не требует входа)
-     * @param outputDir    папка сохранения результата
-     * @param mode         режим работы (влияет на правило формирования целевого имени)
-     * @param ownerStage   главное окно приложения для привязки модального диалога
-     * @return {@code null}, если пользователь нажал «Отмена» (операция должна быть прервана);
-     *         {@code Set} из исходных файлов, которые пользователь решил пропустить (пустой набор — заменять всё).
-     */
     public static Set<File> resolve(File selectedFile, File outputDir, CipherMode mode, Stage ownerStage) {
         if (outputDir == null || selectedFile == null) {
-            return new HashSet<>();
+            return Collections.emptySet();
         }
 
-        List<File> sources = new ArrayList<>();
-        if (mode == CipherMode.BENCRYPT || mode == CipherMode.BENDECRYPT) {
-            File[] arr = selectedFile.listFiles(f -> f.isFile() && (
-                    mode == CipherMode.BENCRYPT
-                            ? CipherUtils.isImageToEncrypt(f.getName())
-                            : f.getName().endsWith(CipherUtils.ENCRYPTED_SUFFIX + ".png")));
-            if (arr != null) Collections.addAll(sources, arr);
-        } else {
-            sources.add(selectedFile);
-        }
+        List<File> sources = collectSourceFiles(selectedFile, mode);
+        List<File> conflicts = new ArrayList<>();
+        Map<File, File> targetMap = new HashMap<>();
 
-        List<File> conflictSources = new ArrayList<>();
-        Map<File, File> srcToTarget = new HashMap<>();
         for (File src : sources) {
-            String targetName = computeTargetName(mode, src);
-            File target = new File(outputDir, targetName);
+            File target = new File(outputDir, computeTargetName(mode, src));
             if (target.exists()) {
-                conflictSources.add(src);
-                srcToTarget.put(src, target);
+                conflicts.add(src);
+                targetMap.put(src, target);
             }
         }
 
-        Set<File> toSkip = new HashSet<>();
-        if (conflictSources.isEmpty()) {
-            return toSkip;
+        if (conflicts.isEmpty()) {
+            return Collections.emptySet();
         }
 
+        Set<File> toSkip = new HashSet<>();
         Boolean applyToAllReplace = null;
-        for (int i = 0; i < conflictSources.size(); i++) {
-            File src = conflictSources.get(i);
-            File target = srcToTarget.get(src);
+
+        for (int i = 0; i < conflicts.size(); i++) {
+            File src = conflicts.get(i);
             if (applyToAllReplace != null) {
                 if (!applyToAllReplace) toSkip.add(src);
                 continue;
             }
-            ConflictChoice choice = showReplaceDialog(src, target, i + 1, conflictSources.size(), ownerStage);
-            if (choice == null) return null; // Отмена
+
+            ConflictChoice choice = showReplaceDialog(src, targetMap.get(src), i + 1, conflicts.size(), ownerStage);
+            if (choice == null) return null;
+
             if (!choice.replace()) toSkip.add(src);
             if (choice.applyToAll()) applyToAllReplace = choice.replace();
         }
         return toSkip;
     }
 
-    /**
-     * Формирует имя целевого файла на основе режима работы.
-     *
-     * @param mode режим (шифрование/расшифровка)
-     * @param src  исходный файл
-     * @return имя целевого файла без пути
-     */
+    private static List<File> collectSourceFiles(File selectedFile, CipherMode mode) {
+        if (mode != CipherMode.BENCRYPT && mode != CipherMode.BENDECRYPT) {
+            return List.of(selectedFile);
+        }
+
+        File[] files = selectedFile.listFiles(f -> f.isFile() && (
+                mode == CipherMode.BENCRYPT
+                        ? CipherUtils.isImageToEncrypt(f.getName())
+                        : f.getName().endsWith(CipherUtils.ENCRYPTED_SUFFIX + ".png")
+        ));
+        return files != null ? Arrays.asList(files) : Collections.emptyList();
+    }
+
     private static String computeTargetName(CipherMode mode, File src) {
         boolean decryptMode = (mode == CipherMode.DECRYPT || mode == CipherMode.BENDECRYPT);
         return decryptMode
@@ -99,16 +79,6 @@ public class FileConflictResolver {
                 : CipherUtils.safeStem(src.getName()) + CipherUtils.ENCRYPTED_SUFFIX + ".png";
     }
 
-    /**
-     * Отображает диалоговое окно «Файл уже существует».
-     *
-     * @param source      исходный файл
-     * @param target      существующий целевой файл
-     * @param index       порядковый номер конфликта (от 1)
-     * @param total       общее количество конфликтов
-     * @param ownerStage  главное окно приложения
-     * @return выбор пользователя или {@code null}, если нажата «Отмена»
-     */
     private static ConflictChoice showReplaceDialog(File source, File target, int index, int total, Stage ownerStage) {
         Dialog<ConflictChoice> dialog = new Dialog<>();
         dialog.initOwner(ownerStage);
@@ -127,13 +97,8 @@ public class FileConflictResolver {
         Label header = new Label("В этой папке уже есть файл \"" + target.getName() + "\".");
         header.setStyle("-fx-font-size: 14px; -fx-font-weight: bold;");
 
-        Label existInfo = new Label("  " + UiUtils.formatSize(target.length()) + "   "
-                + UiUtils.formatDate(target.lastModified()) + "\n  " + target.getAbsolutePath());
-        existInfo.setStyle("-fx-font-size: 12px; -fx-text-fill: #555;");
-
-        Label newInfo = new Label("  " + UiUtils.formatSize(source.length()) + "   "
-                + UiUtils.formatDate(source.lastModified()) + "\n  " + source.getAbsolutePath());
-        newInfo.setStyle("-fx-font-size: 12px; -fx-text-fill: #555;");
+        Label existInfo = createFileInfoLabel(target);
+        Label newInfo = createFileInfoLabel(source);
 
         CheckBox applyToAll = new CheckBox();
         if (total <= 1) {
@@ -143,8 +108,12 @@ public class FileConflictResolver {
             applyToAll.setText("Применить ко всем оставшимся (" + (total - index) + " из " + total + ")");
         }
 
-        VBox content = new VBox(8, header, new Separator(), new Label("Существующий файл:"), existInfo,
-                new Separator(), new Label("Исходный файл:"), newInfo, new Separator(), applyToAll);
+        VBox content = new VBox(8,
+                header, new Separator(),
+                new Label("Существующий файл:"), existInfo, new Separator(),
+                new Label("Исходный файл:"), newInfo, new Separator(),
+                applyToAll
+        );
         content.setPadding(new Insets(10));
         content.setPrefWidth(560);
         dialog.getDialogPane().setContent(content);
@@ -154,5 +123,21 @@ public class FileConflictResolver {
             return new ConflictChoice(bt == btnReplace, applyToAll.isSelected());
         });
         return dialog.showAndWait().orElse(null);
+    }
+
+    private static Label createFileInfoLabel(File file) {
+        String text = String.format("  %s   %s%n  %s",
+                formatSize(file.length()),
+                DATE_FMT.format(Instant.ofEpochMilli(file.lastModified())),
+                file.getAbsolutePath());
+        Label label = new Label(text);
+        label.setStyle("-fx-font-size: 12px; -fx-text-fill: #555;");
+        return label;
+    }
+
+    private static String formatSize(long bytes) {
+        if (bytes < 1024) return bytes + " Б";
+        if (bytes < 1024 * 1024) return String.format("%.1f КБ", bytes / 1024.0);
+        return String.format("%.1f МБ", bytes / (1024.0 * 1024.0));
     }
 }

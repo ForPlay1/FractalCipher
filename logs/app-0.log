@@ -266,3 +266,107 @@ java.net.ConnectException: Connection refused: connect
 [2026-12-02 15:02:52] [INFO   ] [AppLogger] Найдено устройств: 1
 [2026-12-02 15:05:08] [INFO   ] [AppLogger] Запуск поиска устройств в сети...
 [2026-12-02 15:05:11] [INFO   ] [AppLogger] Найдено устройств: 1
+[2026-12-09 13:28:01] [INFO   ] [AppLogger] Запуск операции. Режим: ENCRYPT
+[2026-12-09 13:28:01] [INFO   ] [AppLogger] Вход: C:\Users\dimaz\Downloads\nQMNptTp1ACG1hQs5TBl1q3ubIb2FdsPQG9nxkHv8nNK1TLa_TkoNvL4L-Ink4_Nxlm93Jv0AM-v54YtSs0sH5zyFbyAdg.jpg
+[2026-12-09 13:28:01] [INFO   ] [AppLogger] Выход: C:\Users\dimaz\Downloads
+[2026-12-09 13:28:01] [INFO   ] [AppLogger] Зашифровано: nQMNptTp1ACG1hQs5TBl1q3ubIb2FdsPQG9nxkHv8nNK1TLa_TkoNvL4L-Ink4_Nxlm93Jv0AM-v54YtSs0sH5zyFbyAdg_jpg_encrypted.png
+[2026-12-09 13:28:01] [INFO   ] [AppLogger] Операция успешно завершена.
+[2026-12-09 13:28:25] [INFO   ] [AppLogger] Запуск операции. Режим: DECRYPT
+[2026-12-09 13:28:25] [INFO   ] [AppLogger] Вход: C:\Users\dimaz\Downloads\nQMNptTp1ACG1hQs5TBl1q3ubIb2FdsPQG9nxkHv8nNK1TLa_TkoNvL4L-Ink4_Nxlm93Jv0AM-v54YtSs0sH5zyFbyAdg_jpg_encrypted.png
+[2026-12-09 13:28:25] [INFO   ] [AppLogger] Выход: C:\Users\dimaz\Downloads
+[2026-12-09 13:28:25] [INFO   ] [AppLogger] Расшифровано: nQMNptTp1ACG1hQs5TBl1q3ubIb2FdsPQG9nxkHv8nNK1TLa_TkoNvL4L-Ink4_Nxlm93Jv0AM-v54YtSs0sH5zyFbyAdg_jpg_decrypted.png
+[2026-12-09 13:28:25] [INFO   ] [AppLogger] Операция успешно завершена.
+[2026-12-09 13:43:08] [INFO   ] [AppLogger] Запуск операции. Режим: ENCRYPT
+[2026-12-09 13:43:08] [INFO   ] [AppLogger] Вход: C:\Users\dimaz\OneDrive\Изображения\KM 1.png
+[2026-12-09 13:43:08] [INFO   ] [AppLogger] Выход: C:\Users\dimaz\Downloads
+[2026-12-09 13:43:09] [INFO   ] [AppLogger] Зашифровано: KM 1_png_encrypted.png
+[2026-12-09 13:43:09] [INFO   ] [AppLogger] Операция успешно завершена.
+[2026-12-09 13:43:27] [INFO   ] [AppLogger] Запуск операции. Режим: DECRYPT
+[2026-12-09 13:43:27] [INFO   ] [AppLogger] Вход: C:\Users\dimaz\Downloads\KM 1_png_encrypted.png
+[2026-12-09 13:43:27] [INFO   ] [AppLogger] Выход: C:\Users\dimaz\Downloads
+[2026-12-09 13:43:27] [INFO   ] [AppLogger] Расшифровано: KM 1_png_decrypted.png
+[2026-12-09 13:43:27] [INFO   ] [AppLogger] Операция успешно завершена.
+[2026-12-09 13:46:42] [INFO   ] [AppLogger] Запуск операции. Режим: ENCRYPT
+[2026-12-09 13:46:42] [INFO   ] [AppLogger] Вход: C:\Users\dimaz\Downloads\KM 1_png_decrypted.png
+[2026-12-09 13:46:42] [INFO   ] [AppLogger] Выход: C:\Users\dimaz\Downloads
+[2026-12-09 13:46:42] [INFO   ] [AppLogger] Зашифровано: KM 1_png_decrypted_png_encrypted.png
+[2026-12-09 13:46:42] [INFO   ] [AppLogger] Операция успешно завершена.
+[2026-12-09 13:51:54] [INFO   ] [AppLogger] Запуск операции. Режим: ENCRYPT
+[2026-12-09 13:51:54] [INFO   ] [AppLogger] Вход: C:\Users\dimaz\Downloads\9054d9bdb2695aad9aa15fdfd3e9ab6e 1.png
+[2026-12-09 13:51:54] [INFO   ] [AppLogger] Выход: C:\Users\dimaz\Downloads
+[2026-12-09 13:51:54] [WARNING] [AppLogger] [CONFIGURATION] UnsupportedOperationException: null
+[2026-12-09 13:51:54] [SEVERE ] [AppLogger] Операция аварийно завершена
+java.lang.UnsupportedOperationException
+	at java.base/java.util.ImmutableCollections.uoe(ImmutableCollections.java:156)
+	at java.base/java.util.ImmutableCollections$AbstractImmutableMap.put(ImmutableCollections.java:1147)
+	at fractalcipher.controller.CipherController.createCipher(CipherController.java:121)
+	at fractalcipher.controller.CipherController.runSingle(CipherController.java:241)
+	at fractalcipher.controller.CipherController.processTask(CipherController.java:89)
+	at fractalcipher.run.Main.lambda$start$5(Main.java:35)
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:545)
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:330)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614)
+	at java.base/java.lang.Thread.run(Thread.java:1527)
+[2026-12-09 13:53:10] [INFO   ] [AppLogger] Запуск операции. Режим: ENCRYPT
+[2026-12-09 13:53:10] [INFO   ] [AppLogger] Вход: C:\Users\dimaz\Downloads\photo_5235545579297909669_y.jpg
+[2026-12-09 13:53:10] [INFO   ] [AppLogger] Выход: C:\Users\dimaz\Downloads
+[2026-12-09 13:53:10] [WARNING] [AppLogger] [CONFIGURATION] UnsupportedOperationException: null
+[2026-12-09 13:53:10] [SEVERE ] [AppLogger] Операция аварийно завершена
+java.lang.UnsupportedOperationException
+	at java.base/java.util.ImmutableCollections.uoe(ImmutableCollections.java:156)
+	at java.base/java.util.ImmutableCollections$AbstractImmutableMap.put(ImmutableCollections.java:1147)
+	at fractalcipher.controller.CipherController.createCipher(CipherController.java:121)
+	at fractalcipher.controller.CipherController.runSingle(CipherController.java:241)
+	at fractalcipher.controller.CipherController.processTask(CipherController.java:89)
+	at fractalcipher.run.Main.lambda$start$5(Main.java:35)
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:545)
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:330)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614)
+	at java.base/java.lang.Thread.run(Thread.java:1527)
+[2026-12-09 13:55:16] [INFO   ] [AppLogger] Запуск операции. Режим: ENCRYPT
+[2026-12-09 13:55:16] [INFO   ] [AppLogger] Вход: C:\Users\dimaz\Downloads\photo_5235545579297909671_y.jpg
+[2026-12-09 13:55:16] [INFO   ] [AppLogger] Выход: C:\Users\dimaz\Downloads
+[2026-12-09 13:55:16] [INFO   ] [AppLogger] Зашифровано: photo_5235545579297909671_y_jpg_encrypted.png
+[2026-12-09 13:55:16] [INFO   ] [AppLogger] Операция успешно завершена.
+[2026-12-09 13:55:29] [INFO   ] [AppLogger] Запуск операции. Режим: DECRYPT
+[2026-12-09 13:55:29] [INFO   ] [AppLogger] Вход: C:\Users\dimaz\Downloads\photo_5235545579297909671_y_jpg_encrypted.png
+[2026-12-09 13:55:29] [INFO   ] [AppLogger] Выход: C:\Users\dimaz\Downloads
+[2026-12-09 13:55:30] [INFO   ] [AppLogger] Расшифровано: photo_5235545579297909671_y_jpg_decrypted.png
+[2026-12-09 13:55:30] [INFO   ] [AppLogger] Операция успешно завершена.
+[2026-12-09 13:56:07] [INFO   ] [AppLogger] Запуск операции. Режим: DECRYPT
+[2026-12-09 13:56:07] [INFO   ] [AppLogger] Вход: C:\Users\dimaz\Downloads\photo_5235545579297909671_y_jpg_encrypted.png
+[2026-12-09 13:56:07] [INFO   ] [AppLogger] Выход: C:\Users\dimaz\Downloads
+[2026-12-09 13:56:07] [INFO   ] [AppLogger] Расшифровано: photo_5235545579297909671_y_jpg_decrypted.png
+[2026-12-09 13:56:07] [INFO   ] [AppLogger] Операция успешно завершена.
+[2026-12-09 14:00:57] [INFO   ] [AppLogger] Запуск операции. Режим: ENCRYPT
+[2026-12-09 14:00:57] [INFO   ] [AppLogger] Вход: C:\Users\dimaz\Downloads\Mask group-2_result.png
+[2026-12-09 14:00:57] [INFO   ] [AppLogger] Выход: C:\Users\dimaz\Downloads
+[2026-12-09 14:00:59] [INFO   ] [AppLogger] Зашифровано: Mask group-2_result_png_encrypted.png
+[2026-12-09 14:00:59] [INFO   ] [AppLogger] Операция успешно завершена.
+[2026-12-09 14:01:13] [INFO   ] [AppLogger] Запуск операции. Режим: DECRYPT
+[2026-12-09 14:01:13] [INFO   ] [AppLogger] Вход: C:\Users\dimaz\Downloads\Mask group-2_result_png_encrypted.png
+[2026-12-09 14:01:13] [INFO   ] [AppLogger] Выход: C:\Users\dimaz\Downloads
+[2026-12-09 14:01:14] [INFO   ] [AppLogger] Расшифровано: Mask group-2_result_png_decrypted.png
+[2026-12-09 14:01:14] [INFO   ] [AppLogger] Операция успешно завершена.
+[2026-12-09 14:12:06] [INFO   ] [AppLogger] Запуск операции. Режим: ENCRYPT
+[2026-12-09 14:12:06] [INFO   ] [AppLogger] Вход: C:\Users\dimaz\Downloads\photo_5208843548575343792_y.jpg
+[2026-12-09 14:12:06] [INFO   ] [AppLogger] Выход: C:\Users\dimaz\Downloads
+[2026-12-09 14:12:07] [INFO   ] [AppLogger] Зашифровано: photo_5208843548575343792_y_jpg_encrypted.png
+[2026-12-09 14:12:07] [INFO   ] [AppLogger] Операция успешно завершена.
+[2026-12-09 14:12:15] [INFO   ] [AppLogger] Запуск операции. Режим: DECRYPT
+[2026-12-09 14:12:15] [INFO   ] [AppLogger] Вход: C:\Users\dimaz\Downloads\photo_5208843548575343792_y_jpg_encrypted.png
+[2026-12-09 14:12:15] [INFO   ] [AppLogger] Выход: C:\Users\dimaz\Downloads
+[2026-12-09 14:12:15] [INFO   ] [AppLogger] Расшифровано: photo_5208843548575343792_y_jpg_decrypted.png
+[2026-12-09 14:12:15] [INFO   ] [AppLogger] Операция успешно завершена.
+[2026-12-09 14:32:46] [INFO   ] [AppLogger] Запуск операции. Режим: ENCRYPT
+[2026-12-09 14:32:46] [INFO   ] [AppLogger] Вход: C:\Users\dimaz\Downloads\убейте меня адаптивностью 1.png
+[2026-12-09 14:32:46] [INFO   ] [AppLogger] Выход: C:\Users\dimaz\Downloads
+[2026-12-09 14:32:48] [INFO   ] [AppLogger] Зашифровано: убейте меня адаптивностью 1_png_encrypted.png
+[2026-12-09 14:32:48] [INFO   ] [AppLogger] Операция успешно завершена.
+[2026-12-09 14:33:01] [INFO   ] [AppLogger] Запуск операции. Режим: DECRYPT
+[2026-12-09 14:33:01] [INFO   ] [AppLogger] Вход: C:\Users\dimaz\Downloads\убейте меня адаптивностью 1_png_encrypted.png
+[2026-12-09 14:33:01] [INFO   ] [AppLogger] Выход: C:\Users\dimaz\Downloads
+[2026-12-09 14:33:02] [INFO   ] [AppLogger] Расшифровано: убейте меня адаптивностью 1_png_decrypted.png
+[2026-12-09 14:33:02] [INFO   ] [AppLogger] Операция успешно завершена.
