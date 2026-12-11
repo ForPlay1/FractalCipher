@@ -49,7 +49,7 @@ final class AppDialogs {
                 AppSettings.getLogsDir(), Path.of("logs").toAbsolutePath().toString(), null
         );
 
-        Button devModeBtn = new Button("🛠 Режим разработчика (Бенчмарк и все алгоритмы)");
+        Button devModeBtn = new Button("🛠 Расширенные возможности (Бенчмарк и все алгоритмы)");
         devModeBtn.setMaxWidth(Double.MAX_VALUE);
         devModeBtn.setStyle("-fx-text-fill: black; -fx-font-weight: bold; -fx-cursor: hand;");
         devModeBtn.setOnAction(e -> {

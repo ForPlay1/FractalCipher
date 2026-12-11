@@ -6,6 +6,7 @@ import fractalcipher.exception.ErrorHandler;
 import fractalcipher.exception.InvalidInputException;
 import fractalcipher.metrics.BenchmarkResult;
 import fractalcipher.metrics.CsvExporter;
+import fractalcipher.model.CipherTask;
 import fractalcipher.metrics.BenchmarkRunner;
 import fractalcipher.model.EncryptionKey;
 import fractalcipher.model.KeyManager;
@@ -91,82 +92,50 @@ public class CipherController {
         this.onResultReady = listener;
     }
 
-    /**
-     * Главная точка входа для бизнес-логики.
-     * Вызывается из Main после того, как пользователь нажал кнопку "Запустить".
-     *
-     * @param selection Словарь, содержащий выбор пользователя: режим, методы, файлы и пути.
-     *                  Опционально {@code Boolean.class} — политика перезаписи.
-     */
-    public void processSelection(Map<Class<?>, Object> selection) {
-        CipherMode mode = (CipherMode) selection.get(CipherMode.class);
-        PermutationMode perm = (PermutationMode) selection.get(PermutationMode.class);
-        DiffusionMode diff = (DiffusionMode) selection.get(DiffusionMode.class);
-        File input = (File) selection.get(File.class);
-        Path out = (Path) selection.get(Path.class);
-        String targetIp = (String) selection.get(String.class); // Для отправителя
-
-
-
-        // Набор исходных файлов, которые нужно ПРОПУСТИТЬ (решение пользователя)
-        Set<File> skipFiles = new HashSet<>();
-        if (selection.get(File[].class) instanceof File[] arr) {
-            skipFiles.addAll(Arrays.asList(arr));
-        }
-
-        File output = (out != null) ? out.toFile() : null;
-
-        // Защита от некорректного вызова
-        if (mode == null) {
+    public void processTask(CipherTask task) {
+        if (task == null || task.mode() == null) {
             AppLogger.warning("Запуск отменен: не выбран режим.");
-            System.out.println("Режим не выбран — выходим.");
             return;
         }
 
-        // Входной файл не требуется ТОЛЬКО для сетевого режима «Получить»
+        CipherMode mode = task.mode();
+        File input = task.input();
+        File output = task.outputDir();
+        Set<File> skipFiles = task.skipFiles() != null ? task.skipFiles() : Collections.emptySet();
+
         if (mode != CipherMode.NETWORK_RECEIVE && input == null) {
             AppLogger.warning("Запуск отменен: не выбран входной файл.");
-            System.out.println("Входной файл не выбран — выходим.");
             return;
         }
 
+        AppLogger.info("Запуск операции. Режим: " + mode.name());
+        if (input != null) AppLogger.info("Вход: " + input.getAbsolutePath());
+        if (output != null) AppLogger.info("Выход: " + output.getAbsolutePath());
 
-        AppLogger.info("--- Запуск операции ---");
-        AppLogger.info("Режим: " + mode.name());
-        if(input != null){
-            AppLogger.info("Входная папка: " + input.getAbsolutePath());
-        }
-        if (output != null) {
-            AppLogger.info("Выходная папка: " + output.getAbsolutePath());
-        }
         try {
             switch (mode) {
-                case BENCRYPT ->
-                        runBatchEncrypt(perm.getName(), diff.getName(), input, output, skipFiles);
-                case BENDECRYPT ->
-                        runBatchDecrypt(input, output, skipFiles);
-                case BENCHMARK ->
-                        runBenchmark(input);
+                case BENCRYPT -> runBatchEncrypt(task.perm().getName(), task.diff().getName(), input, output, skipFiles);
+                case BENDECRYPT -> runBatchDecrypt(input, output, skipFiles);
+                case BENCHMARK -> runBenchmark(input);
                 case ENCRYPT, DECRYPT -> {
                     Image image = Image.loadFromFile(input.getName(), input.getName(), input);
-                    runSingle(mode,
-                            perm != null ? perm.getName() : null,
-                            diff != null ? diff.getName() : null,
-                            input, image, output, skipFiles);
+                    runSingle(
+                            mode,
+                            task.perm() != null ? task.perm().getName() : null,
+                            task.diff() != null ? task.diff().getName() : null,
+                            input, image, output, skipFiles
+                    );
                 }
-
-                // === СЕТЕВЫЕ РЕЖИМЫ  ===
-                case NETWORK_SEND -> runNetworkSend(perm, diff, input, targetIp);
+                case NETWORK_SEND -> runNetworkSend(task.perm(), task.diff(), input, task.targetIp());
                 case NETWORK_RECEIVE -> {
-                    // Запускаем UDP-слушатель, чтобы отправитель мог нас найти
                     NetworkTransferManager.startDiscoveryListener();
                     runNetworkReceive(output);
                 }
             }
-            AppLogger.info("--- Операция успешно завершена ---");
+            AppLogger.info("Операция успешно завершена.");
         } catch (Throwable t) {
             String safeMsg = ErrorHandler.handle(t);
-            AppLogger.error("--- Операция аварийно завершена ---", t);
+            AppLogger.error("Операция аварийно завершена", t);
             view.showError(safeMsg);
         }
     }
@@ -207,7 +176,7 @@ public class CipherController {
             EcdhKeyExchange ecdh = new EcdhKeyExchange();
 
             // 1. Подключаемся и обмениваемся ключами (получаем masterKey)
-            try (NetworkTransferManager.SenderSession session = NetworkTransferManager.connectAsSender(targetIp, NetworkTransferManager.DEFAULT_PORT, ecdh, 5000)) {
+            try (NetworkTransferManager.SenderSession session = NetworkTransferManager.connectAsSender(targetIp, NetworkTransferManager.DEFAULT_PORT, ecdh)) {
                 byte[] masterKey = session.getMasterKey();
 
                 // 2. Шифруем файл

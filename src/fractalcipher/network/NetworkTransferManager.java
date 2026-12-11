@@ -5,7 +5,6 @@ import fractalcipher.utils.AppLogger;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
-import java.security.PublicKey;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -132,7 +131,7 @@ public class NetworkTransferManager {
             out.writeObject(ecdh.getPublicKey());
             out.flush();
 
-            PublicKey receiverKey = (PublicKey) in.readObject();
+            byte[] receiverKey = (byte[]) in.readObject();
             byte[] masterKey = ecdh.generateSharedSecret(receiverKey);
 
             return new SenderSession(socket, out, masterKey);
@@ -179,7 +178,7 @@ public class NetworkTransferManager {
             out.flush();
             ObjectInputStream in = new ObjectInputStream(socket.getInputStream());
 
-            PublicKey senderKey = (PublicKey) in.readObject();
+            byte[] senderKey = (byte[]) in.readObject();
 
             out.writeObject(ecdh.getPublicKey());
             out.flush();

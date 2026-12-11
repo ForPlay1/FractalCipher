@@ -50,7 +50,6 @@ public class MainView {
     private ToggleButton benchmarkBtn;
     private Button advancedBtn;
     private Button backBtn;
-    private Label devLabel;
 
     private PermutationMode currentPerm;
     private DiffusionMode currentDiff;
@@ -195,8 +194,6 @@ public class MainView {
     private void switchToAdvancedMode() {
         backBtn.setVisible(true);
         backBtn.setManaged(true);
-        devLabel.setVisible(true);
-        devLabel.setManaged(true);
         benchmarkBtn.setVisible(true);
         benchmarkBtn.setManaged(true);
         advancedBtn.setVisible(true);
@@ -218,8 +215,6 @@ public class MainView {
         }
         backBtn.setVisible(false);
         backBtn.setManaged(false);
-        devLabel.setVisible(false);
-        devLabel.setManaged(false);
         benchmarkBtn.setVisible(false);
         benchmarkBtn.setManaged(false);
         advancedBtn.setVisible(false);
@@ -247,15 +242,7 @@ public class MainView {
         backBtn.setVisible(false);
         backBtn.setManaged(false);
 
-        devLabel = new Label("РЕЖИМ РАЗРАБОТЧИКА");
-        devLabel.setStyle("-fx-text-fill: #f0a500; -fx-font-weight: bold; -fx-font-size: 14px;");
-        devLabel.setMaxWidth(Double.MAX_VALUE);
-        devLabel.setAlignment(Pos.CENTER);
-        devLabel.setVisible(false);
-        devLabel.setManaged(false);
-
         sidebar.getChildren().addAll(
-                backBtn, devLabel,
                 buildDropZone(), fileLabel,
                 new Separator(),
                 section("Режим", buildModeButtons()),
@@ -550,8 +537,8 @@ public class MainView {
         chooser.setTitle("Выберите изображение");
         String[] patterns = imageExtensions.stream().map(ext -> {
             String clean = ext.trim().toLowerCase();
-            if (clean.startsWith(".")) return clean;
-            if (clean.startsWith(".")) return "" + clean;
+            if (clean.startsWith("*.")) return clean;
+            if (clean.startsWith(".")) return "*" + clean;
             return "*." + clean;
         }).toArray(String[]::new);
         if (patterns.length > 0) {
