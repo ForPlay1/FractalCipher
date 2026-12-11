@@ -68,29 +68,63 @@ java.net.ConnectException: Connection refused: connect
 	at fractalcipher.controller.CipherController.processSelection(CipherController.java:156)
 	at fractalcipher.run.Main.lambda$main$0(Main.java:112)
 	at java.base/java.lang.Thread.run(Thread.java:1527)
-[2026-12-09 13:51:54] [SEVERE ] [AppLogger] Операция аварийно завершена
-java.lang.UnsupportedOperationException
-	at java.base/java.util.ImmutableCollections.uoe(ImmutableCollections.java:156)
-	at java.base/java.util.ImmutableCollections$AbstractImmutableMap.put(ImmutableCollections.java:1147)
-	at fractalcipher.controller.CipherController.createCipher(CipherController.java:121)
-	at fractalcipher.controller.CipherController.runSingle(CipherController.java:241)
-	at fractalcipher.controller.CipherController.processTask(CipherController.java:89)
-	at fractalcipher.run.Main.lambda$start$5(Main.java:35)
-	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:545)
-	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:330)
-	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090)
-	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614)
+[2026-12-04 00:08:15] [SEVERE ] [AppLogger] [INTERNAL] RuntimeException: Exception in Application start method
+java.lang.RuntimeException: Exception in Application start method
+	at javafx.graphics@27/com.sun.javafx.application.LauncherImpl.launchApplication1(LauncherImpl.java:899)
+	at javafx.graphics@27/com.sun.javafx.application.LauncherImpl.lambda$launchApplication$0(LauncherImpl.java:202)
 	at java.base/java.lang.Thread.run(Thread.java:1527)
-[2026-12-09 13:53:10] [SEVERE ] [AppLogger] Операция аварийно завершена
-java.lang.UnsupportedOperationException
-	at java.base/java.util.ImmutableCollections.uoe(ImmutableCollections.java:156)
-	at java.base/java.util.ImmutableCollections$AbstractImmutableMap.put(ImmutableCollections.java:1147)
-	at fractalcipher.controller.CipherController.createCipher(CipherController.java:121)
-	at fractalcipher.controller.CipherController.runSingle(CipherController.java:241)
-	at fractalcipher.controller.CipherController.processTask(CipherController.java:89)
-	at fractalcipher.run.Main.lambda$start$5(Main.java:35)
-	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:545)
-	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:330)
-	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090)
-	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614)
+Caused by: java.lang.NullPointerException: Children: child node is null: parent = VBox@2017bb55
+	at javafx.graphics@27/javafx.scene.Parent$3.onProposedChange(Parent.java:607)
+	at javafx.base@27/com.sun.javafx.collections.VetoableListDecorator.addAll(VetoableListDecorator.java:250)
+	at javafx.base@27/com.sun.javafx.collections.VetoableListDecorator.addAll(VetoableListDecorator.java:113)
+	at fractalcipher.view.MainView.buildSidebar(MainView.java:469)
+	at fractalcipher.view.MainView.buildMainScreen(MainView.java:441)
+	at fractalcipher.view.MainView.<init>(MainView.java:208)
+	at fractalcipher.run.Main.start(Main.java:71)
+	at javafx.graphics@27/com.sun.javafx.application.LauncherImpl.lambda$launchApplication1$4(LauncherImpl.java:845)
+	at javafx.graphics@27/com.sun.javafx.application.PlatformImpl.lambda$runAndWait$0(PlatformImpl.java:449)
+	at javafx.graphics@27/com.sun.javafx.application.PlatformImpl.lambda$runLater$0(PlatformImpl.java:424)
+	at javafx.graphics@27/com.sun.glass.ui.InvokeLaterDispatcher$Future.run(InvokeLaterDispatcher.java:95)
+	at javafx.graphics@27/com.sun.glass.ui.win.WinApplication._runLoop(Native Method)
+	at javafx.graphics@27/com.sun.glass.ui.win.WinApplication.lambda$runLoop$0(WinApplication.java:173)
+	... 1 more
+[2026-12-04 00:08:22] [SEVERE ] [AppLogger] [INTERNAL] RuntimeException: Exception in Application start method
+java.lang.RuntimeException: Exception in Application start method
+	at javafx.graphics@27/com.sun.javafx.application.LauncherImpl.launchApplication1(LauncherImpl.java:899)
+	at javafx.graphics@27/com.sun.javafx.application.LauncherImpl.lambda$launchApplication$0(LauncherImpl.java:202)
 	at java.base/java.lang.Thread.run(Thread.java:1527)
+Caused by: java.lang.NullPointerException: Children: child node is null: parent = VBox@45d50b96
+	at javafx.graphics@27/javafx.scene.Parent$3.onProposedChange(Parent.java:607)
+	at javafx.base@27/com.sun.javafx.collections.VetoableListDecorator.addAll(VetoableListDecorator.java:250)
+	at javafx.base@27/com.sun.javafx.collections.VetoableListDecorator.addAll(VetoableListDecorator.java:113)
+	at fractalcipher.view.MainView.buildSidebar(MainView.java:469)
+	at fractalcipher.view.MainView.buildMainScreen(MainView.java:441)
+	at fractalcipher.view.MainView.<init>(MainView.java:208)
+	at fractalcipher.run.Main.start(Main.java:71)
+	at javafx.graphics@27/com.sun.javafx.application.LauncherImpl.lambda$launchApplication1$4(LauncherImpl.java:845)
+	at javafx.graphics@27/com.sun.javafx.application.PlatformImpl.lambda$runAndWait$0(PlatformImpl.java:449)
+	at javafx.graphics@27/com.sun.javafx.application.PlatformImpl.lambda$runLater$0(PlatformImpl.java:424)
+	at javafx.graphics@27/com.sun.glass.ui.InvokeLaterDispatcher$Future.run(InvokeLaterDispatcher.java:95)
+	at javafx.graphics@27/com.sun.glass.ui.win.WinApplication._runLoop(Native Method)
+	at javafx.graphics@27/com.sun.glass.ui.win.WinApplication.lambda$runLoop$0(WinApplication.java:173)
+	... 1 more
+[2026-12-04 00:08:32] [SEVERE ] [AppLogger] [INTERNAL] RuntimeException: Exception in Application start method
+java.lang.RuntimeException: Exception in Application start method
+	at javafx.graphics@27/com.sun.javafx.application.LauncherImpl.launchApplication1(LauncherImpl.java:899)
+	at javafx.graphics@27/com.sun.javafx.application.LauncherImpl.lambda$launchApplication$0(LauncherImpl.java:202)
+	at java.base/java.lang.Thread.run(Thread.java:1527)
+Caused by: java.lang.NullPointerException: Children: child node is null: parent = VBox@45d50b96
+	at javafx.graphics@27/javafx.scene.Parent$3.onProposedChange(Parent.java:607)
+	at javafx.base@27/com.sun.javafx.collections.VetoableListDecorator.addAll(VetoableListDecorator.java:250)
+	at javafx.base@27/com.sun.javafx.collections.VetoableListDecorator.addAll(VetoableListDecorator.java:113)
+	at fractalcipher.view.MainView.buildSidebar(MainView.java:469)
+	at fractalcipher.view.MainView.buildMainScreen(MainView.java:441)
+	at fractalcipher.view.MainView.<init>(MainView.java:208)
+	at fractalcipher.run.Main.start(Main.java:71)
+	at javafx.graphics@27/com.sun.javafx.application.LauncherImpl.lambda$launchApplication1$4(LauncherImpl.java:845)
+	at javafx.graphics@27/com.sun.javafx.application.PlatformImpl.lambda$runAndWait$0(PlatformImpl.java:449)
+	at javafx.graphics@27/com.sun.javafx.application.PlatformImpl.lambda$runLater$0(PlatformImpl.java:424)
+	at javafx.graphics@27/com.sun.glass.ui.InvokeLaterDispatcher$Future.run(InvokeLaterDispatcher.java:95)
+	at javafx.graphics@27/com.sun.glass.ui.win.WinApplication._runLoop(Native Method)
+	at javafx.graphics@27/com.sun.glass.ui.win.WinApplication.lambda$runLoop$0(WinApplication.java:173)
+	... 1 more

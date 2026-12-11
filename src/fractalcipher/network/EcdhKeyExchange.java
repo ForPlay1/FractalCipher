@@ -1,39 +1,56 @@
 package fractalcipher.network;
 
-import javax.crypto.KeyAgreement;
-import java.security.*;
-import java.security.spec.ECGenParameterSpec;
+import fractalcipher.network.crypto.ECDHKeyPair;
+import fractalcipher.network.crypto.ECDHServiceImpl;
 
+import java.security.MessageDigest;
+
+/**
+ * Адаптер для сетевого слоя. Скрывает BigInteger-реализацию ECDH
+ * за простым API с {@code byte[]}.
+ * <p>
+ * Используется классическая схема ECDH без аутентификации сторон —
+ * такая же, как в {@code mandelbrot-encryption-core}. Защита от MITM
+ * в текущей версии не реализована (требуется ECDSA или PKI, которые
+ * вынесены за рамки учебного проекта).
+ * </p>
+ * <p>
+ * Публичный ключ передаётся как {@code byte[65]} в формате SEC1
+ * (0x04 || X || Y). Общий секрет хешируется SHA-256, чтобы получить
+ * ровно 32 байта мастер-ключа.
+ * </p>
+ */
 public class EcdhKeyExchange {
 
-    private final KeyPair keyPair;
-    private final KeyAgreement keyAgreement;
+    private final ECDHServiceImpl service = new ECDHServiceImpl();
+    private final ECDHKeyPair keyPair;
+    private final byte[] publicKeyBytes;
 
     public EcdhKeyExchange() {
-        try {
-            KeyPairGenerator kpg = KeyPairGenerator.getInstance("EC");
-            kpg.initialize(new ECGenParameterSpec("secp256r1"));
-            this.keyPair = kpg.generateKeyPair();
-
-            this.keyAgreement = KeyAgreement.getInstance("ECDH");
-            this.keyAgreement.init(keyPair.getPrivate());
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("Не удалось инициализировать ECDH (secp256r1)", e);
-        }
+        this.keyPair = service.generateKeyPair();
+        this.publicKeyBytes = service.serializePublicKey(keyPair);
     }
 
-    public PublicKey getPublicKey() {
-        return keyPair.getPublic();
+    /**
+     * @return сериализованный публичный ключ (65 байт, 0x04 || X || Y)
+     */
+    public byte[] getPublicKey() {
+        return publicKeyBytes;
     }
 
-    public byte[] generateSharedSecret(PublicKey otherPublicKey) {
+    /**
+     * Вычисляет общий секрет и возвращает 32-байтный мастер-ключ (SHA-256).
+     *
+     * @param otherPublicKeyBytes публичный ключ собеседника (65 байт)
+     * @return SHA-256 от X-координаты общего секрета
+     */
+    public byte[] generateSharedSecret(byte[] otherPublicKeyBytes) {
         try {
-            keyAgreement.doPhase(otherPublicKey, true);
-            byte[] rawSecret = keyAgreement.generateSecret();
-            return MessageDigest.getInstance("SHA-256").digest(rawSecret);
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("Ошибка вычисления общего секрета ECDH", e);
+            byte[] rawSecret = service.computeSharedSecret(keyPair, otherPublicKeyBytes);
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            return digest.digest(rawSecret);
+        } catch (Exception e) {
+            throw new RuntimeException("Ошибка вычисления общего секрета: " + e.getMessage(), e);
         }
     }
 }
-
