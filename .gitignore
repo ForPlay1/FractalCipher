@@ -39,3 +39,6 @@ logs/
 
 # Бенчмарки
 benchmarks/
+
+.idea/
+*.iml
