@@ -10,7 +10,6 @@ skinparam defaultFontSize 12
 
 package "fractalcipher.domain" {
   class Image <<Entity>> {
-    - image: BufferedImage
     + {static} loadFromFile(file): Image
     + getResolution(): String
     + isBlackAndWhite(): boolean
@@ -64,11 +63,20 @@ package "fractalcipher.config" {
     LORENZ
     ROSSLER
     ARNOLD
-    NULL
   }
 }
 
 package "fractalcipher.model" {
+  record CipherTask <<DTO>> {
+    + mode: CipherMode
+    + perm: PermutationMode
+    + diff: DiffusionMode
+    + input: File
+    + outputDir: File
+    + skipFiles: Set<File>
+    + targetIp: String
+  }
+
   interface PermutationSource <<Strategy>> {
     + generatePermutation(length, params): int[]
     + getName(): String
@@ -81,25 +89,35 @@ package "fractalcipher.model" {
 
   class PermutationSourceFactory <<Factory>> {
     + get(name): PermutationSource
-    + availableNames(): Set<String>
   }
 
   class DiffusionSourceFactory <<Factory>> {
     + get(name): DiffusionSource
-    + availableNames(): Set<String>
   }
 
   class KeyManager <<utility>> {
     + saveKey(key, file): void
     + loadKey(file): EncryptionKey
   }
+  note right of KeyManager
+    Использует EncryptionKey (Serializable):
+    masterKey byte[32] + имена алгоритмов.
+  end note
 }
 
 package "fractalcipher.network" {
-  class EcdhKeyExchange <<Crypto>> {
-    + getPublicKey(): PublicKey
-    + generateSharedSecret(otherKey): byte[]
+  class EcdhKeyExchange <<Adapter>> {
+    + getPublicKey(): byte[65]
+    + generateSharedSecret(otherPublicKey): byte[32]
   }
+  note right of EcdhKeyExchange
+    Фасад над BigInteger-реализацией ECDH
+    из пакета network.crypto:
+    ECDHServiceImpl, ECDHService,
+    ECDHKeyPair, ECDHCryptoParams (P-256).
+    Работает с byte[65] (SEC1 0x04||X||Y),
+    не зависит от JCA-провайдера.
+  end note
 
   class NetworkTransferManager <<Network>> {
     + {static} discoverReceivers(timeout): List<String>
@@ -118,7 +136,7 @@ package "fractalcipher.network" {
     + receivePacket(): NetworkPacket
   }
 
-  class NetworkPacket <<DTO>> {
+  record NetworkPacket <<DTO>> {
     + permutationName: String
     + diffusionName: String
     + originalFileName: String
@@ -127,13 +145,13 @@ package "fractalcipher.network" {
 
   SenderSession -up-> NetworkTransferManager
   ReceiverSession -up-> NetworkTransferManager
-  NetworkTransferManager ..> NetworkPacket : "передает"
+  NetworkTransferManager ..> NetworkPacket : "передаёт"
   NetworkTransferManager ..> EcdhKeyExchange : "использует"
 }
 
 package "fractalcipher.controller" {
   class CipherController <<Controller>> {
-    + processSelection(userParams): void
+    + processTask(task: CipherTask): void
     + discoverNetworkDevices(): List<String>
     - runSingle(...): void
     - runBatchEncrypt(...): void
@@ -142,33 +160,56 @@ package "fractalcipher.controller" {
     - runNetworkReceive(...): void
   }
   note bottom of CipherController
-    Оркестратор. Обрабатывает локальные
-    и сетевые режимы. Использует ECDH
-    для генерации сессионного ключа.
+    Единственная точка входа — processTask(CipherTask).
+    Обрабатывает локальные, пакетные и сетевые
+    режимы, а также бенчмарк. Создаёт
+    FractalChaosCipher с переданным EncryptionMode.
+    Ошибки уходят в UI через callback onMessageReady.
   end note
 }
 
 package "fractalcipher.view" {
   class MainView <<View>> {
-    - {static} userParams: Map<Class<?>, Object>
     + getRoot(): Parent
-    + {static} getUserParams(): Map
+    + setOnAction(listener): void
+    + onOperationCompleted(file): void
+    + onMessage(msg): void
     - onRun(): void
-    - resolveConflicts(...): Set<File>
   }
   note bottom of MainView
-    Собирает выбор пользователя. Для сети
-    предоставляет ComboBox с найденными IP
-    и кнопку асинхронного поиска.
+    Разбита на компоненты:
+    • PreviewPane — «Оригинал / Результат»;
+    • AdvancedCipherPane — расширенные настройки
+      (перестановки, диффузии, EncryptionMode);
+    • AppDialogs — диалоги и справка.
+    Передаёт CipherTask в контроллер через setOnAction.
   end note
+
+  class PreviewPane <<View>>
+  class AdvancedCipherPane <<View>>
+  class AppDialogs <<utility>>
+
+  MainView --> PreviewPane : "содержит"
+  MainView --> AdvancedCipherPane : "содержит"
+  MainView ..> AppDialogs : "диалоги"
+
+  interface ImageView <<Contract>> {
+    + requestInputImage(): Image
+    + showError(msg): void
+  }
+  class ConsoleView <<View>>
+  ImageView <|.. ConsoleView
+  CipherController ..> ImageView : "fallback-ошибки"
 }
 
 package "fractalcipher.metrics" {
   class BenchmarkRunner <<utility>> {
-    + {static} runFull(factories, image, key): List
+    + {static} runPermutationOnly(pf, img, key, seed): List
+    + {static} runDiffusionOnly(df, img, key, seed): List
+    + {static} runFull(pf, df, img, key, seed): List
   }
 
-  class BenchmarkResult <<DTO>> {
+  record BenchmarkResult <<DTO>> {
     + permutationName: String
     + diffusionName: String
     + npcr: double
@@ -180,6 +221,26 @@ package "fractalcipher.metrics" {
     + {static} npcr(img1, img2): double
     + {static} entropy(img): double
   }
+
+  BenchmarkRunner ..> FractalChaosCipher : "создаёт"
+  BenchmarkRunner ..> ImageMetrics : "метрики"
+  BenchmarkRunner ..> BenchmarkResult : "создаёт"
+}
+
+package "fractalcipher.utils" {
+  class CipherUtils <<utility>> {
+    + {static} buildPermParams(masterKey, name): Map
+    + {static} buildDiffParams(masterKey, name): Map
+    + {static} getLocalIpAddress(): String
+  }
+
+  class FileConflictResolver <<utility>> {
+    + {static} resolve(input, output, mode, stage): Set<File>
+  }
+  note right of FileConflictResolver
+    Диалог «Файл уже существует» при перезаписи
+    (Заменить / Пропустить / Применить ко всем).
+  end note
 }
 
 package "fractalcipher.run" {
@@ -187,44 +248,46 @@ package "fractalcipher.run" {
     + main(args): void
     + start(stage): void
   }
+  note bottom of Main
+    Использует ExecutorService для фоновых
+    операций. Связывает MainView.setOnAction()
+    с CipherController.processTask().
+  end note
 }
 
-' ============================================================
-' СВЯЗИ (Relationships)
-' ============================================================
-
+' === Наследование / композиция ===
 Cipher <|-- FractalChaosCipher
 Cipher o-- Image : "шифрует"
 
-' Мост между UI и логикой
-MainView ..> Main : "публикует userParams"
-Main ..> CipherController : "создает и вызывает"
-Main ..> MainView : "запускает UI"
+' === Поток управления ===
+Main --> MainView : "создаёт"
+Main --> CipherController : "создаёт"
+MainView ..> CipherTask : "формирует"
+Main ..> CipherController : "передаёт через callback"
 
-' Контроллер использует фабрики, шифр и сеть
+' === Контроллер ===
+CipherController --> Cipher : "encrypt / decrypt"
 CipherController --> PermutationSourceFactory
 CipherController --> DiffusionSourceFactory
-CipherController --> Cipher : "вызывает encrypt/decrypt"
 CipherController --> BenchmarkRunner : "запускает"
-CipherController --> NetworkTransferManager : "использует для сети"
+CipherController --> NetworkTransferManager : "сеть"
+CipherController --> KeyManager : "ключи"
+CipherController ..> CipherUtils : "параметры"
+CipherController ..> CipherTask : "принимает"
 CipherController ..> CipherMode
 CipherController ..> PermutationMode
 CipherController ..> DiffusionMode
 
-' Шифр зависит от интерфейсов (внедряются через конструктор)
+' === Шифр ===
 FractalChaosCipher --> PermutationSource
 FractalChaosCipher --> DiffusionSource
 FractalChaosCipher --> EncryptionMode
 
-' View использует Config (Enums для кнопок)
+' === View ===
+MainView ..> CipherController : "discoverNetworkDevices()"
+MainView ..> FileConflictResolver : "конфликты имён"
 MainView ..> CipherMode
 MainView ..> PermutationMode
 MainView ..> DiffusionMode
-MainView ..> CipherController : "вызывает поиск IP"
 
-' Бенчмарк создает шифры, использует метрики и возвращает DTO
-BenchmarkRunner ..> FractalChaosCipher : "создает"
-BenchmarkRunner ..> ImageMetrics : "считает"
-BenchmarkRunner ..> BenchmarkResult : "создает"
-
-@enduml
+@endumlи
