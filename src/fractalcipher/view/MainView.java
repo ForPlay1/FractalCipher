@@ -615,53 +615,58 @@ public class MainView {
     }
 
     private void onRun() {
-        CipherMode mode = getSelectedMode();
-        if (mode == null) {
-            AppDialogs.showAlert("Ошибка: режим не распознан.");
-            return;
-        }
-        boolean needOutput = (mode != CipherMode.BENCHMARK && mode != CipherMode.NETWORK_SEND);
-        boolean needInput = (mode != CipherMode.NETWORK_RECEIVE);
-        boolean needMethods = (mode == CipherMode.ENCRYPT || mode == CipherMode.BENCRYPT || mode == CipherMode.NETWORK_SEND);
-        if (!modeChosen
-                || (needInput && (!inputChosen || selectedFile == null))
-                || (needOutput && (!outputChosen || outputDir == null))) {
-            AppDialogs.showAlert("Выберите режим" + (needInput ? " и входной файл/папку" : "") + (needOutput ? " и папку результата" : ""));
-            return;
-        }
-        if (needMethods && (currentPerm == null || currentDiff == null)) {
-            AppDialogs.showAlert("Выберите готовый шифр или настройте свой в «Расширенных настройках».");
-            return;
-        }
-        Set<File> skipFiles = Collections.emptySet();
-        if (mode != CipherMode.BENCHMARK && mode != CipherMode.NETWORK_SEND && mode != CipherMode.NETWORK_RECEIVE) {
-            Set<File> result = FileConflictResolver.resolve(selectedFile, outputDir, mode, getStage());
-            if (result == null) return;
-            skipFiles = result;
-        }
-        String ip = null;
-        if (mode == CipherMode.NETWORK_SEND) {
-            if (ipAddressField != null) {
-                String editorText = ipAddressField.getEditor() != null ? ipAddressField.getEditor().getText().trim() : "";
-                String value = ipAddressField.getValue();
-                ip = !editorText.isEmpty() ? editorText : (value != null ? value.trim() : "");
-            }
-            if (ip == null || ip.isEmpty()) {
-                AppDialogs.showAlert("Введите IP-адрес получателя!\nНажмите «Найти», чтобы автоматически найти устройства в сети.");
+        try {
+            CipherMode mode = getSelectedMode();
+            if (mode == null) {
+                AppDialogs.showAlert("Ошибка: режим не распознан.");
                 return;
             }
-        }
-        if (onAction != null) {
-            onAction.accept(new CipherTask(
-                    mode,
-                    currentPerm,
-                    currentDiff,
-                    selectedFile,
-                    needOutput ? outputDir : null,
-                    skipFiles,
-                    ip,
-                    currentEncryptionMode
-            ));
+            boolean needOutput = (mode != CipherMode.BENCHMARK && mode != CipherMode.NETWORK_SEND);
+            boolean needInput = (mode != CipherMode.NETWORK_RECEIVE);
+            boolean needMethods = (mode == CipherMode.ENCRYPT || mode == CipherMode.BENCRYPT || mode == CipherMode.NETWORK_SEND);
+            if (!modeChosen
+                    || (needInput && (!inputChosen || selectedFile == null))
+                    || (needOutput && (!outputChosen || outputDir == null))) {
+                AppDialogs.showAlert("Выберите режим" + (needInput ? " и входной файл/папку" : "") + (needOutput ? " и папку результата" : ""));
+                return;
+            }
+            if (needMethods && (currentPerm == null || currentDiff == null)) {
+                AppDialogs.showAlert("Выберите готовый шифр или настройте свой в «Расширенных настройках».");
+                return;
+            }
+            Set<File> skipFiles = Collections.emptySet();
+            if (mode != CipherMode.BENCHMARK && mode != CipherMode.NETWORK_SEND && mode != CipherMode.NETWORK_RECEIVE) {
+                Set<File> result = FileConflictResolver.resolve(selectedFile, outputDir, mode, getStage());
+                if (result == null) return;
+                skipFiles = result;
+            }
+            String ip = null;
+            if (mode == CipherMode.NETWORK_SEND) {
+                if (ipAddressField != null) {
+                    String editorText = ipAddressField.getEditor() != null ? ipAddressField.getEditor().getText().trim() : "";
+                    String value = ipAddressField.getValue();
+                    ip = !editorText.isEmpty() ? editorText : (value != null ? value.trim() : "");
+                }
+                if (ip == null || ip.isEmpty()) {
+                    AppDialogs.showAlert("Введите IP-адрес получателя!\nНажмите «Найти», чтобы автоматически найти устройства в сети.");
+                    return;
+                }
+            }
+            if (onAction != null) {
+                onAction.accept(new CipherTask(
+                        mode,
+                        currentPerm,
+                        currentDiff,
+                        selectedFile,
+                        needOutput ? outputDir : null,
+                        skipFiles,
+                        ip,
+                        currentEncryptionMode
+                ));
+            }
+        } catch (Throwable t) {
+            String safeMsg = fractalcipher.exception.ErrorHandler.handle(t);
+            AppDialogs.showAlert(safeMsg);
         }
     }
 

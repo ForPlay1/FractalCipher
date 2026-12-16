@@ -1,5 +1,7 @@
 package fractalcipher.network.crypto;
 
+import fractalcipher.exception.EncryptionFailedException;
+
 import java.math.BigInteger;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -65,7 +67,7 @@ public class ECDHServiceImpl implements ECDHService {
     public byte[] serializePoint(BigInteger x, BigInteger y) {
         // Проверка, что точка лежит на кривой (защита от некорректных ключей)
         if (!isOnCurve(x, y)) {
-            throw new IllegalArgumentException("Точка не принадлежит кривой P-256");
+            throw new EncryptionFailedException("Точка не принадлежит кривой P-256");
         }
         byte[] result = new byte[ECDHCryptoParams.POINT_SIZE];
         result[0] = 0x04;
@@ -80,8 +82,8 @@ public class ECDHServiceImpl implements ECDHService {
     @Override
     public BigInteger[] deserializePoint(byte[] encoded) {
         if (encoded == null || encoded.length != ECDHCryptoParams.POINT_SIZE || encoded[0] != 0x04) {
-            throw new IllegalArgumentException(
-                    "Некорректный формат точки (ожидалось 65 байт, 0x04 || X || Y)");
+            throw new EncryptionFailedException(
+                    "Некорректный формат публичного ключа (ожидалось 65 байт, 0x04 || X || Y)");
         }
         byte[] xb = new byte[ECDHCryptoParams.COORDINATE_SIZE];
         byte[] yb = new byte[ECDHCryptoParams.COORDINATE_SIZE];
@@ -94,8 +96,8 @@ public class ECDHServiceImpl implements ECDHService {
         // === КРИТИЧЕСКАЯ ПРОВЕРКА БЕЗОПАСНОСТИ ===
         // Точка ОБЯЗАНА лежать на кривой, иначе ECDH можно сломать.
         if (!isOnCurve(x, y)) {
-            throw new IllegalArgumentException(
-                    "Публичный ключ не является точкой на кривой P-256");
+            throw new EncryptionFailedException(
+                    "Публичный ключ не является точкой на кривой P-256 (возможна атака)");
         }
         return new BigInteger[]{x, y};
     }
@@ -107,7 +109,7 @@ public class ECDHServiceImpl implements ECDHService {
         // S = d · Q_other
         BigInteger[] S = scalarMultiply(ownKeyPair.getPrivateKey(), other);
         if (S == null) {
-            throw new IllegalStateException(
+            throw new EncryptionFailedException(
                     "Точка на бесконечности — некорректный публичный ключ");
         }
 
@@ -146,7 +148,7 @@ public class ECDHServiceImpl implements ECDHService {
             return digest.digest(rawSecret);
         } catch (NoSuchAlgorithmException e) {
             // SHA-256 гарантированно есть в любой JVM
-            throw new RuntimeException("SHA-256 недоступен", e);
+            throw new EncryptionFailedException("SHA-256 недоступен", e);
         }
     }
 

@@ -1,5 +1,6 @@
 package fractalcipher.network;
 
+import fractalcipher.exception.EncryptionFailedException;
 import fractalcipher.network.crypto.ECDHKeyPair;
 import fractalcipher.network.crypto.ECDHServiceImpl;
 
@@ -27,8 +28,15 @@ public class EcdhKeyExchange {
     private final byte[] publicKeyBytes;
 
     public EcdhKeyExchange() {
-        this.keyPair = service.generateKeyPair();
-        this.publicKeyBytes = service.serializePublicKey(keyPair);
+        try {
+            this.keyPair = service.generateKeyPair();
+            this.publicKeyBytes = service.serializePublicKey(keyPair);
+        }
+        catch (EncryptionFailedException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new EncryptionFailedException("Ошибка инициализации ECDH: " + e.getMessage(), e);
+        }
     }
 
     /**
@@ -49,8 +57,11 @@ public class EcdhKeyExchange {
             byte[] rawSecret = service.computeSharedSecret(keyPair, otherPublicKeyBytes);
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             return digest.digest(rawSecret);
+        } catch (EncryptionFailedException e) {
+            throw e;                      // пробрасываем как есть
         } catch (Exception e) {
-            throw new RuntimeException("Ошибка вычисления общего секрета: " + e.getMessage(), e);
+            throw new EncryptionFailedException(
+                    "Ошибка вычисления общего секрета: " + e.getMessage(), e);
         }
     }
 }

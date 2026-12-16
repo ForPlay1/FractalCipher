@@ -138,7 +138,7 @@ public class CipherController {
         } catch (Throwable t) {
             String safeMsg = ErrorHandler.handle(t);
             AppLogger.error("Операция аварийно завершена", t);
-            view.showError(safeMsg);
+            notifyUser(safeMsg);
         }
     }
 
@@ -214,8 +214,9 @@ public class CipherController {
                 notifyUser("Файл успешно отправлен на " + targetIp + "\n\nЗашифрованная копия сохранена: " + localEncrypted.getName());
             }
         } catch (Exception e) {
+            String safeMsg = ErrorHandler.handle(e);
             AppLogger.error("Ошибка сетевого режима (Отправитель)", e);
-            notifyUser("Сетевая ошибка: " + e.getMessage());
+            notifyUser(safeMsg);
         }
     }
 
@@ -270,8 +271,9 @@ public class CipherController {
                 notifyUser("Файл успешно получен и сохранен:\n" + outFile.getAbsolutePath());
             }
         } catch (Exception e) {
+            String safeMsg = ErrorHandler.handle(e);
             AppLogger.error("Ошибка сетевого режима (Получатель)", e);
-            notifyUser("Сетевая ошибка: " + e.getMessage());
+            notifyUser(safeMsg);
         }
     }
 
@@ -296,7 +298,8 @@ public class CipherController {
      * </p>
      */
     private void runSingle(CipherMode mode, String permutationName, String diffusionName,
-                           File inputFile, Image image, File outputDir, Set<File> skipFiles, EncryptionMode encryptionMode) {
+                           File inputFile, Image image, File outputDir, Set<File> skipFiles,
+                           EncryptionMode encryptionMode) throws IOException {
         boolean isDecrypt = (mode == CipherMode.DECRYPT);
         String operation = isDecrypt ? "Расшифровка" : "Шифрование";
         AppLogger.info(operation + " файла: " + inputFile.getName()
@@ -376,19 +379,11 @@ public class CipherController {
                 : handleEncrypt(cipher, image);
 
         // === 5. Запись в targetFile (имя уже посчитано выше) ===
-        try {
             ImageIO.write(result.getImage(), "png", targetFile);
             AppLogger.info((isDecrypt ? "Расшифровано: " : "Зашифровано: ")
                     + targetFile.getName() + " (" + permutationName + " + " + diffusionName + ")");
 
-            // Уведомляем интерфейс о готовности изображения для показа в основном окне
-            Consumer<File> listener = this.onResultReady;
-            if (listener != null) {
-                listener.accept(targetFile);
-            }
-        } catch (IOException e) {
-            throw new RuntimeException("Ошибка сохранения: " + e.getMessage());
-        }
+        if (onResultReady != null) onResultReady.accept(targetFile);
     }
 
     // ==================================================================
@@ -411,7 +406,7 @@ public class CipherController {
         File[] files = inputDir.listFiles(f -> f.isFile() && CipherUtils.isImageToEncrypt(f.getName()));
         if (files == null || files.length == 0) {
             AppLogger.warning("Пакетное шифрование отменено: в папке нет изображений.");
-            view.showError("В папке нет изображений для шифрования.");
+            notifyUser("В папке нет изображений для шифрования.");
             return;
         }
         Arrays.sort(files);
@@ -491,7 +486,7 @@ public class CipherController {
                 f -> f.isFile() && f.getName().endsWith(CipherUtils.ENCRYPTED_SUFFIX + ".png"));
         if (files == null || files.length == 0) {
             AppLogger.warning("Пакетная расшифровка отменена: в папке нет зашифрованных изображений.");
-            view.showError("В папке нет зашифрованных изображений (*_encrypted.png).");
+            notifyUser("В папке нет зашифрованных изображений (*_encrypted.png).");
             return;
         }
         Arrays.sort(files);
@@ -623,7 +618,7 @@ public class CipherController {
 
         if (imagesToProcess.isEmpty()) {
             AppLogger.warning("Бенчмарк отменен: не найдено изображений.");
-            view.showError("Не найдено изображений для бенчмарка.");
+            notifyUser("Не найдено изображений для бенчмарка.");
             return;
         }
 
