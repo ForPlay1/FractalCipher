@@ -31,3 +31,11 @@ bin/
 
 !libs/javafx-27/bin/
 !libs/javafx-27/bin/**
+
+# Логи приложения
+logs/
+*.log
+*.log.*
+
+# Бенчмарки
+benchmarks/

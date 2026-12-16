@@ -1,6 +1,7 @@
 package fractalcipher.network;
 
 import fractalcipher.utils.AppLogger;
+import fractalcipher.domain.EncryptionMode;
 
 import java.io.*;
 import java.net.*;
@@ -23,10 +24,11 @@ public class NetworkTransferManager {
             String permutationName,
             String diffusionName,
             String originalFileName,
-            byte[] encryptedImageBytes
+            byte[] encryptedImageBytes,
+            EncryptionMode encryptionMode
     ) implements Serializable {
         @Serial
-        private static final long serialVersionUID = 1L;
+        private static final long serialVersionUID = 2L;
     }
 
     public static void startDiscoveryListener() {

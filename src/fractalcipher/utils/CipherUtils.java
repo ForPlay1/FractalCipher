@@ -16,16 +16,18 @@ public final class CipherUtils {
     private CipherUtils() {}
 
     public static Map<String, Double> buildPermParams(byte[] masterKey, String permName) {
-        return Map.of("seed", (double) KeyDerivation.deriveLong(masterKey, "perm:" + permName));
+        Map<String, Double> map = new HashMap<>();          // ← именно HashMap
+        map.put("seed", (double) KeyDerivation.deriveLong(masterKey, "perm:" + permName));
+        return map;
     }
 
     public static Map<String, Double> buildDiffParams(byte[] masterKey, String diffName) {
-        Map<String, Double> map = new HashMap<>();
-        map.put("seed", (double) KeyDerivation.deriveLong(masterKey, "diff:" + diffName));
-        map.put("x0", KeyDerivation.deriveDouble(masterKey, "x0:" + diffName));
-        map.put("sboxSeed", (double) KeyDerivation.deriveLong(masterKey, "sbox:" + diffName));
-        map.put("sboxCbc1", (double) KeyDerivation.deriveLong(masterKey, "cbc1:" + diffName));
-        map.put("sboxCbc2", (double) KeyDerivation.deriveLong(masterKey, "cbc2:" + diffName));
+        Map<String, Double> map = new HashMap<>();          // ← именно HashMap
+        map.put("seed",      (double) KeyDerivation.deriveLong(masterKey, "diff:" + diffName));
+        map.put("x0",        KeyDerivation.deriveDouble(masterKey, "x0:" + diffName));
+        map.put("sboxSeed",  (double) KeyDerivation.deriveLong(masterKey, "sbox:" + diffName));
+        map.put("sboxCbc1",  (double) KeyDerivation.deriveLong(masterKey, "cbc1:" + diffName));
+        map.put("sboxCbc2",  (double) KeyDerivation.deriveLong(masterKey, "cbc2:" + diffName));
         return map;
     }
 

@@ -2,6 +2,7 @@ package fractalcipher.view;
 
 import fractalcipher.config.DiffusionMode;
 import fractalcipher.config.PermutationMode;
+import fractalcipher.domain.EncryptionMode;
 import fractalcipher.utils.HelpTexts;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -9,17 +10,25 @@ import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 
-import java.util.function.BiConsumer;
-
 class AdvancedCipherPane {
+
+    interface ApplyListener {
+        void apply(PermutationMode perm, DiffusionMode diff, EncryptionMode mode);
+    }
 
     private final BorderPane pane = new BorderPane();
     private final ToggleGroup permGroup = new ToggleGroup();
     private final ToggleGroup diffGroup = new ToggleGroup();
+    private final ToggleGroup encModeGroup = new ToggleGroup();
     private final GridPane permutationGrid = new GridPane();
     private final GridPane diffusionGrid = new GridPane();
 
-    AdvancedCipherPane(BiConsumer<PermutationMode, DiffusionMode> onApply, Runnable onCancel) {
+    private final ToggleButton permOnlyBtn = new ToggleButton("Только перестановка");
+    private final ToggleButton diffOnlyBtn = new ToggleButton("Только диффузия");
+    private final ToggleButton fullBtn = new ToggleButton("Полная схема");
+    private final Label modeHint = new Label();
+
+    AdvancedCipherPane(ApplyListener onApply, Runnable onCancel) {
         pane.setStyle("-fx-background-color: #1e1e1e;");
 
         HBox topBar = new HBox(15);
@@ -30,13 +39,42 @@ class AdvancedCipherPane {
         Button applyAndBackBtn = new Button("← Применить и вернуться");
         applyAndBackBtn.setStyle("-fx-background-color: #0078d4; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;");
         applyAndBackBtn.setOnAction(e -> {
-            if (permGroup.getSelectedToggle() != null && diffGroup.getSelectedToggle() != null) {
-                PermutationMode perm = (PermutationMode) permGroup.getSelectedToggle().getUserData();
-                DiffusionMode diff = (DiffusionMode) diffGroup.getSelectedToggle().getUserData();
-                onApply.accept(perm, diff);
+            EncryptionMode mode = getSelectedEncryptionMode();
+
+            PermutationMode perm;
+            DiffusionMode diff;
+
+            if (mode == EncryptionMode.PERMUTATION_ONLY) {
+                if (permGroup.getSelectedToggle() == null) {
+                    AppDialogs.showAlert("Выберите источник перестановки.");
+                    return;
+                }
+                perm = (PermutationMode) permGroup.getSelectedToggle().getUserData();
+                // Диффузия не используется — передаём заглушку.
+                // Внутри FractalChaosCipher с mode=PERMUTATION_ONLY источник диффузии
+                // не вызывается, но CipherTask требует ненулевое значение.
+                diff = DiffusionMode.LOGISTIC;
+            } else if (mode == EncryptionMode.DIFFUSION_ONLY) {
+                if (diffGroup.getSelectedToggle() == null) {
+                    AppDialogs.showAlert("Выберите источник диффузии.");
+                    return;
+                }
+                perm = PermutationMode.MANDELBROT;
+                diff = (DiffusionMode) diffGroup.getSelectedToggle().getUserData();
             } else {
-                AppDialogs.showAlert("Пожалуйста, выберите и перестановку, и диффузию.");
+                if (permGroup.getSelectedToggle() == null) {
+                    AppDialogs.showAlert("Выберите источник перестановки.");
+                    return;
+                }
+                if (diffGroup.getSelectedToggle() == null) {
+                    AppDialogs.showAlert("Выберите источник диффузии.");
+                    return;
+                }
+                perm = (PermutationMode) permGroup.getSelectedToggle().getUserData();
+                diff = (DiffusionMode) diffGroup.getSelectedToggle().getUserData();
             }
+
+            onApply.apply(perm, diff, mode);
         });
 
         Button cancelBtn = new Button("Отмена");
@@ -61,6 +99,25 @@ class AdvancedCipherPane {
         permLabel.setStyle("-fx-text-fill: white; -fx-font-size: 14px; -fx-font-weight: bold;");
         Label diffLabel = new Label("Источник диффузии:");
         diffLabel.setStyle("-fx-text-fill: white; -fx-font-size: 14px; -fx-font-weight: bold;");
+
+        Label modeLabel = new Label("Режим шифрования:");
+        modeLabel.setStyle("-fx-text-fill: white; -fx-font-size: 14px; -fx-font-weight: bold;");
+
+        setupModeButton(permOnlyBtn, EncryptionMode.PERMUTATION_ONLY,
+                "Исследовательский режим: только перестановка. НЕ для реального шифрования.");
+        setupModeButton(diffOnlyBtn, EncryptionMode.DIFFUSION_ONLY,
+                "Исследовательский режим: только диффузия. НЕ для реального шифрования.");
+        setupModeButton(fullBtn, EncryptionMode.FULL,
+                "Полная схема: перестановка + диффузия + CBC с S-боксами. Рекомендуется.");
+
+        modeHint.setWrapText(true);
+        fullBtn.setSelected(true);
+
+        HBox modeButtons = new HBox(10, permOnlyBtn, diffOnlyBtn, fullBtn);
+        modeButtons.setAlignment(Pos.CENTER_LEFT);
+
+        VBox modeBox = new VBox(6, modeLabel, modeButtons, modeHint);
+
         Label infoLabel = new Label("Справка по выбранному алгоритму:");
         infoLabel.setStyle("-fx-text-fill: #f0a500; -fx-font-weight: bold; -fx-padding: 10 0 0 0;");
 
@@ -81,7 +138,12 @@ class AdvancedCipherPane {
             }
         });
 
-        content.getChildren().addAll(permLabel, permutationGrid, diffLabel, diffusionGrid, infoLabel, infoArea);
+        content.getChildren().addAll(
+                permLabel, permutationGrid,
+                diffLabel, diffusionGrid,
+                modeBox,
+                infoLabel, infoArea
+        );
 
         ScrollPane scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
@@ -93,9 +155,89 @@ class AdvancedCipherPane {
         return pane;
     }
 
-    void setSelection(PermutationMode perm, DiffusionMode diff) {
-        selectToggle(permutationGrid, perm);
-        selectToggle(diffusionGrid, diff);
+    void setSelection(PermutationMode perm, DiffusionMode diff, EncryptionMode mode) {
+        if (mode == null) mode = EncryptionMode.FULL;
+
+        if (mode == EncryptionMode.PERMUTATION_ONLY || mode == EncryptionMode.FULL) {
+            selectToggle(permutationGrid, perm);
+        }
+        if (mode == EncryptionMode.DIFFUSION_ONLY || mode == EncryptionMode.FULL) {
+            selectToggle(diffusionGrid, diff);
+        }
+        selectToggleMode(mode);
+        updateModeBasedAvailability();
+    }
+
+    private void setupModeButton(ToggleButton btn, EncryptionMode mode, String tooltip) {
+        btn.setToggleGroup(encModeGroup);
+        btn.setUserData(mode);
+        btn.setTooltip(new Tooltip(tooltip));
+        btn.setStyle("-fx-text-fill: white; -fx-background-color: #444;");
+        btn.selectedProperty().addListener((obs, was, is) -> {
+            btn.setStyle(is
+                    ? "-fx-text-fill: white; -fx-background-color: #0078d4;"
+                    : "-fx-text-fill: white; -fx-background-color: #444;");
+            if (is) {
+                updateModeBasedAvailability();
+            }
+        });
+    }
+
+    private void updateModeBasedAvailability() {
+        EncryptionMode mode = getSelectedEncryptionMode();
+        boolean permOnly = (mode == EncryptionMode.PERMUTATION_ONLY);
+        boolean diffOnly = (mode == EncryptionMode.DIFFUSION_ONLY);
+
+        setGridDisabled(diffusionGrid, permOnly);
+        setGridDisabled(permutationGrid, diffOnly);
+
+        String description = switch (mode) {
+            case PERMUTATION_ONLY -> "Только перестановка: пиксели меняются местами, значения не трогаются.";
+            case DIFFUSION_ONLY -> "Только диффузия: значения пикселей меняются, порядок сохраняется.";
+            case FULL -> "Перестановка + диффузия + CBC с S-боксами.";
+        };
+
+        if (mode == EncryptionMode.FULL) {
+            modeHint.setText("✓ " + description + " Рекомендуется для реального шифрования.");
+            modeHint.setStyle("-fx-text-fill: #4caf50; -fx-font-size: 12px; -fx-wrap-text: true;");
+        } else {
+            modeHint.setText("⚠ Только для исследований: " + description
+                    + " НЕ используйте для защиты реальных данных.");
+            modeHint.setStyle("-fx-text-fill: #f0a500; -fx-font-weight: bold; -fx-font-size: 12px; -fx-wrap-text: true;");
+        }
+    }
+
+    private void setGridDisabled(GridPane grid, boolean disabled) {
+        if (grid == null) return;
+        grid.setDisable(disabled);
+        grid.setOpacity(disabled ? 0.4 : 1.0);
+    }
+
+    private void selectDefaultToggle(GridPane grid) {
+        for (Node node : grid.getChildren()) {
+            if (node instanceof ToggleButton btn) {
+                btn.setSelected(true);
+                return;
+            }
+        }
+    }
+
+    private EncryptionMode getSelectedEncryptionMode() {
+        if (encModeGroup.getSelectedToggle() instanceof ToggleButton btn
+                && btn.getUserData() instanceof EncryptionMode m) {
+            return m;
+        }
+        return EncryptionMode.FULL;
+    }
+
+    private void selectToggleMode(EncryptionMode mode) {
+        if (mode == null) mode = EncryptionMode.FULL;
+        for (Toggle t : encModeGroup.getToggles()) {
+            if (t instanceof ToggleButton btn && btn.getUserData() == mode) {
+                btn.setSelected(true);
+                return;
+            }
+        }
     }
 
     private void buildGrids() {
@@ -128,8 +270,7 @@ class AdvancedCipherPane {
         btn.selectedProperty().addListener((obs, was, is) ->
                 btn.setStyle(is
                         ? "-fx-text-fill: white; -fx-background-color: #0078d4;"
-                        : "-fx-text-fill: white; -fx-background-color: #444;")
-        );
+                        : "-fx-text-fill: white; -fx-background-color: #444;"));
         grid.add(btn, col, row);
     }
 

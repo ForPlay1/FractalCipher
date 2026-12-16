@@ -123,10 +123,12 @@ public class CipherController {
                             mode,
                             task.perm() != null ? task.perm().getName() : null,
                             task.diff() != null ? task.diff().getName() : null,
-                            input, image, output, skipFiles
+                            input, image, output, skipFiles,
+                            task.encryptionMode() != null ? task.encryptionMode() : EncryptionMode.FULL
                     );
                 }
-                case NETWORK_SEND -> runNetworkSend(task.perm(), task.diff(), input, task.targetIp());
+                case NETWORK_SEND -> runNetworkSend(task.perm(), task.diff(), input, task.targetIp(),
+                        task.encryptionMode() != null ? task.encryptionMode() : EncryptionMode.FULL);
                 case NETWORK_RECEIVE -> {
                     NetworkTransferManager.startDiscoveryListener();
                     runNetworkReceive(output);
@@ -159,7 +161,7 @@ public class CipherController {
      * Режим отправителя: подключается, обменивается ключами ECDH,
      * шифрует файл и отправляет его.
      */
-    private void runNetworkSend(PermutationMode perm, DiffusionMode diff, File inputFile, String targetIp) {
+    private void runNetworkSend(PermutationMode perm, DiffusionMode diff, File inputFile, String targetIp, EncryptionMode encryptionMode) {
         if (targetIp == null || targetIp.trim().isEmpty()) {
             notifyUser("Введите IP-адрес получателя.");
             return;
@@ -181,15 +183,16 @@ public class CipherController {
 
                 // 2. Шифруем файл
                 Image image = Image.loadFromFile(inputFile.getName(), inputFile.getName(), inputFile);
-                Map<String, Double> permParams = CipherUtils.buildPermParams(masterKey, perm.getName());
-                Map<String, Double> diffParams = CipherUtils.buildDiffParams(masterKey, diff.getName());
+                Map<String, Double> permParams = new HashMap<>(CipherUtils.buildPermParams(masterKey, perm.getName()));
+                Map<String, Double> diffParams = new HashMap<>(CipherUtils.buildDiffParams(masterKey, diff.getName()));
                 permParams.put("isParallel", 1.0);
                 diffParams.put("isParallel", 1.0);
 
                 FractalChaosCipher cipher = new FractalChaosCipher(
                         "net", perm.getName() + "+" + diff.getName(),
                         permutationFactory.get(perm.getName()), diffusionFactory.get(diff.getName()),
-                        permParams, diffParams
+                        permParams, diffParams,
+                        encryptionMode
                 );
                 Image encrypted = handleEncrypt(cipher, image);
 
@@ -197,7 +200,7 @@ public class CipherController {
                 ByteArrayOutputStream baos = new ByteArrayOutputStream();
                 ImageIO.write(encrypted.getImage(), "png", baos);
                 NetworkTransferManager.NetworkPacket packet = new NetworkTransferManager.NetworkPacket(
-                        perm.getName(), diff.getName(), inputFile.getName(), baos.toByteArray());
+                        perm.getName(), diff.getName(), inputFile.getName(), baos.toByteArray(), encryptionMode);
 
                 // 4. Отправляем
                 session.sendPacket(packet);
@@ -233,6 +236,8 @@ public class CipherController {
 
                 // 2. Принимаем пакет
                 NetworkTransferManager.NetworkPacket packet = session.receivePacket();
+                EncryptionMode encMode = packet.encryptionMode();
+                if (encMode == null) encMode = EncryptionMode.FULL;
                 AppLogger.info("Получены данные файла: " + packet.originalFileName()
                         + " [" + packet.permutationName() + " + " + packet.diffusionName() + "]");
 
@@ -241,15 +246,17 @@ public class CipherController {
                 BufferedImage encryptedBuffered = ImageIO.read(bais);
                 Image encryptedImage = new Image("net_in", packet.originalFileName(), encryptedBuffered, packet.encryptedImageBytes().length, "png");
 
-                Map<String, Double> permParams = CipherUtils.buildPermParams(masterKey, packet.permutationName());
-                Map<String, Double> diffParams = CipherUtils.buildDiffParams(masterKey, packet.diffusionName());
+                Map<String, Double> permParams = new HashMap<>(CipherUtils.buildPermParams(masterKey, packet.permutationName()));
+                Map<String, Double> diffParams = new HashMap<>(CipherUtils.buildDiffParams(masterKey, packet.diffusionName()));
                 permParams.put("isParallel", 1.0);
                 diffParams.put("isParallel", 1.0);
 
                 FractalChaosCipher cipher = new FractalChaosCipher(
                         "net", packet.permutationName() + "+" + packet.diffusionName(),
-                        permutationFactory.get(packet.permutationName()), diffusionFactory.get(packet.diffusionName()),
-                        permParams, diffParams
+                        permutationFactory.get(packet.permutationName()),
+                        diffusionFactory.get(packet.diffusionName()),
+                        permParams, diffParams,
+                        encMode
                 );
                 Image decryptedImage = handleDecrypt(cipher, encryptedImage);
 
@@ -289,7 +296,7 @@ public class CipherController {
      * </p>
      */
     private void runSingle(CipherMode mode, String permutationName, String diffusionName,
-                           File inputFile, Image image, File outputDir, Set<File> skipFiles) {
+                           File inputFile, Image image, File outputDir, Set<File> skipFiles, EncryptionMode encryptionMode) {
         boolean isDecrypt = (mode == CipherMode.DECRYPT);
         String operation = isDecrypt ? "Расшифровка" : "Шифрование";
         AppLogger.info(operation + " файла: " + inputFile.getName()
@@ -348,10 +355,11 @@ public class CipherController {
         }
 
         // === 4. Шифрование / расшифровка ===
-        Map<String, Double> permParams = CipherUtils.buildPermParams(masterKey, permutationName);
-        Map<String, Double> diffParams = CipherUtils.buildDiffParams(masterKey, diffusionName);
+        Map<String, Double> permParams = new HashMap<>(
+                CipherUtils.buildPermParams(masterKey, permutationName));
+        Map<String, Double> diffParams = new HashMap<>(
+                CipherUtils.buildDiffParams(masterKey, diffusionName));
 
-        // Внутренний параллелизм — для одного файла имеет смысл
         permParams.put("isParallel", 1.0);
         diffParams.put("isParallel", 1.0);
 
@@ -359,7 +367,8 @@ public class CipherController {
                 "c1", permutationName + "+" + diffusionName,
                 permutationFactory.get(permutationName),
                 diffusionFactory.get(diffusionName),
-                permParams, diffParams
+                permParams, diffParams,
+                encryptionMode
         );
 
         Image result = isDecrypt
@@ -436,10 +445,8 @@ public class CipherController {
                 File targetKey = resolveSaveKeyFile(targetImage);
                 KeyManager.saveKey(key, targetKey);
 
-                Map<String, Double> permParams = CipherUtils.buildPermParams(masterKey, permutationName);
-                Map<String, Double> diffParams = CipherUtils.buildDiffParams(masterKey, diffusionName);
-
-                // Внутренний параллелизм выключен — параллелизм уже на уровне файлов
+                Map<String, Double> permParams = new HashMap<>(CipherUtils.buildPermParams(masterKey, permutationName));
+                Map<String, Double> diffParams = new HashMap<>(CipherUtils.buildDiffParams(masterKey, diffusionName));
                 permParams.put("isParallel", 0.0);
                 diffParams.put("isParallel", 0.0);
 
@@ -514,11 +521,8 @@ public class CipherController {
                 }
                 EncryptionKey key = KeyManager.loadKey(keyFile);
 
-                Map<String, Double> permParams =
-                        CipherUtils.buildPermParams(key.masterKey, key.permutationSourceName);
-                Map<String, Double> diffParams =
-                        CipherUtils.buildDiffParams(key.masterKey, key.diffusionSourceName);
-
+                Map<String, Double> permParams = new HashMap<>(CipherUtils.buildPermParams(key.masterKey, key.permutationSourceName));
+                Map<String, Double> diffParams = new HashMap<>(CipherUtils.buildDiffParams(key.masterKey, key.diffusionSourceName));
                 permParams.put("isParallel", 0.0);
                 diffParams.put("isParallel", 0.0);
 

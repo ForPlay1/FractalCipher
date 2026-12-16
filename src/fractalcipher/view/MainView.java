@@ -3,6 +3,7 @@ package fractalcipher.view;
 import fractalcipher.config.CipherMode;
 import fractalcipher.config.DiffusionMode;
 import fractalcipher.config.PermutationMode;
+import fractalcipher.domain.EncryptionMode;
 import fractalcipher.controller.CipherController;
 import fractalcipher.model.CipherTask;
 import fractalcipher.utils.CipherUtils;
@@ -53,6 +54,7 @@ public class MainView {
 
     private PermutationMode currentPerm;
     private DiffusionMode currentDiff;
+    private EncryptionMode currentEncryptionMode = EncryptionMode.FULL;
     private Label customCipherLabel;
 
     private final Label fileLabel = new Label("Файл не выбран");
@@ -114,12 +116,15 @@ public class MainView {
         }
     }
 
-    private void onCustomCipherApplied(PermutationMode perm, DiffusionMode diff) {
+    private void onCustomCipherApplied(PermutationMode perm, DiffusionMode diff, EncryptionMode mode) {
         this.currentPerm = perm;
         this.currentDiff = diff;
+        this.currentEncryptionMode = (mode != null) ? mode : EncryptionMode.FULL;
         presetGroup.selectToggle(null);
         if (customCipherLabel != null) {
-            customCipherLabel.setText("Свой шифр: " + formatCipherName(perm, diff));
+            customCipherLabel.setText("Свой шифр: "
+                    + formatCipherName(currentPerm, currentDiff, currentEncryptionMode)
+                    + " [" + formatEncryptionMode(currentEncryptionMode) + "]");
             customCipherLabel.setVisible(true);
             customCipherLabel.setManaged(true);
         }
@@ -127,8 +132,16 @@ public class MainView {
         switchToMainScreen();
     }
 
-    private static String formatCipherName(PermutationMode perm, DiffusionMode diff) {
-        String p = switch (perm) {
+    private static String formatCipherName(PermutationMode perm, DiffusionMode diff, EncryptionMode mode) {
+        return switch (mode) {
+            case PERMUTATION_ONLY -> formatPermName(perm);
+            case DIFFUSION_ONLY -> formatDiffName(diff);
+            case FULL -> formatPermName(perm) + " + " + formatDiffName(diff);
+        };
+    }
+
+    private static String formatPermName(PermutationMode perm) {
+        return switch (perm) {
             case MANDELBROT -> "Мандельброт";
             case JULIA -> "Жюлиа";
             case CANTOR -> "Кантор";
@@ -136,7 +149,10 @@ public class MainView {
             case SIERPINSKI -> "Серпинский";
             case DRAGON -> "Дракон";
         };
-        String d = switch (diff) {
+    }
+
+    private static String formatDiffName(DiffusionMode diff) {
+        return switch (diff) {
             case LOGISTIC -> "Логистическая";
             case HENON -> "Хенон";
             case TENT -> "Тент";
@@ -144,7 +160,14 @@ public class MainView {
             case ROSSLER -> "Рёсслер";
             case ARNOLD -> "Арнольд";
         };
-        return p + " + " + d;
+    }
+
+    private static String formatEncryptionMode(EncryptionMode mode) {
+        return switch (mode) {
+            case PERMUTATION_ONLY -> "только перестановка";
+            case DIFFUSION_ONLY -> "только диффузия";
+            case FULL -> "полная схема";
+        };
     }
 
     private void onModeSelected(CipherMode mode) {
@@ -181,7 +204,7 @@ public class MainView {
     }
 
     private void switchToAdvancedScreen() {
-        advancedPane.setSelection(currentPerm, currentDiff);
+        advancedPane.setSelection(currentPerm, currentDiff, currentEncryptionMode);
         advancedPane.getView().setVisible(true);
         mainScreenNode.setVisible(false);
     }
@@ -378,6 +401,7 @@ public class MainView {
                 if (is) {
                     currentPerm = preset.perm();
                     currentDiff = preset.diff();
+                    currentEncryptionMode = EncryptionMode.FULL;
                     if (customCipherLabel != null) {
                         customCipherLabel.setVisible(false);
                         customCipherLabel.setManaged(false);
@@ -635,7 +659,8 @@ public class MainView {
                     selectedFile,
                     needOutput ? outputDir : null,
                     skipFiles,
-                    ip
+                    ip,
+                    currentEncryptionMode
             ));
         }
     }
