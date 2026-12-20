@@ -22,6 +22,8 @@ public class Main extends Application {
 
     @Override
     public void start(Stage stage) {
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> ErrorHandler.handle(e));
+
         try {
             MainView view = new MainView(controller);
 
@@ -31,16 +33,25 @@ public class Main extends Application {
             controller.setOnMessageReady(msg ->
                     Platform.runLater(() -> view.onMessage(msg))
             );
+            controller.setOnBenchmarkReady(results ->
+                    Platform.runLater(() -> view.onBenchmarkCompleted(results))
+            );
 
             view.setOnAction(task ->
-                    executor.submit(() -> controller.processTask(task))
+                    executor.submit(() -> {
+                        try {
+                            controller.processTask(task);
+                        } catch (Throwable t) {
+                            ErrorHandler.handle("Критическая ошибка при выполнении задачи", t);
+                        }
+                    })
             );
 
             Scene scene = new Scene(view.getRoot(), 1300, 750);
             stage.setTitle("Фрактальное шифрование");
             stage.setScene(scene);
             stage.show();
-        }  catch(Throwable t){
+        } catch (Throwable t) {
             String safeMsg = ErrorHandler.handle(t);
             System.err.println(safeMsg);
             Platform.exit();
@@ -60,4 +71,5 @@ public class Main extends Application {
             System.exit(1);
         }
     }
+
 }

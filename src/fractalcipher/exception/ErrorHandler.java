@@ -3,10 +3,12 @@ package fractalcipher.exception;
 import fractalcipher.utils.AppLogger;
 
 import java.io.IOException;
+import java.util.function.Consumer;
 
 public final class ErrorHandler {
 
     private static volatile boolean verbose = false;
+    private static volatile Consumer<String> errorListener;
 
     private ErrorHandler() {}
 
@@ -14,11 +16,40 @@ public final class ErrorHandler {
         verbose = v;
     }
 
+    public static void setErrorListener(Consumer<String> listener) {
+        errorListener = listener;
+    }
+
     public static String handle(Throwable t) {
-        if (t == null) return "Неизвестная ошибка.";
+        if (t == null) {
+            String msg = "Неизвестная ошибка.";
+            notifyUi(msg);
+            return msg;
+        }
         ErrorCategory category = classify(t);
         log(t, category);
-        return safeMessage(t, category);
+        String msg = safeMessage(t, category);
+        notifyUi(msg);
+        return msg;
+    }
+
+    public static void handle(String contextMessage, Throwable t) {
+        if (t == null) {
+            AppLogger.error(contextMessage, null);
+            notifyUi(contextMessage);
+            return;
+        }
+        ErrorCategory category = classify(t);
+        AppLogger.error(contextMessage + " [" + category.name() + "]", t);
+        String msg = contextMessage + "\n" + safeMessage(t, category);
+        notifyUi(msg);
+    }
+
+    private static void notifyUi(String message) {
+        Consumer<String> listener = errorListener;
+        if (listener != null && message != null && !message.isBlank()) {
+            listener.accept(message);
+        }
     }
 
     public enum ErrorCategory {

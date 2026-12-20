@@ -9,12 +9,15 @@ import fractalcipher.model.CipherTask;
 import fractalcipher.utils.CipherUtils;
 import fractalcipher.utils.FileConflictResolver;
 
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.*;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.Dragboard;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.TransferMode;
@@ -22,6 +25,7 @@ import javafx.scene.layout.*;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
+import javafx.util.Duration;
 
 import java.io.File;
 import java.util.Collections;
@@ -44,6 +48,7 @@ public class MainView {
     private boolean modeChosen = false;
     private boolean inputChosen = false;
     private boolean outputChosen = false;
+    private boolean isTransferring = false;
 
     private final ToggleGroup modeGroup = new ToggleGroup();
     private final ToggleGroup presetGroup = new ToggleGroup();
@@ -62,6 +67,9 @@ public class MainView {
     private final List<String> imageExtensions = fractalcipher.domain.Image.getImageExtensions();
 
     private Button runButton;
+    private HBox transferStatusBox;
+    private Label transferStatusLabel;
+
     private Label dropHint;
     private Button chooseButton;
     private VBox dropZoneBox;
@@ -71,9 +79,11 @@ public class MainView {
     private VBox outputZoneBox;
 
     private VBox networkBox;
-    private Label serverIpLabel;
-    private HBox clientIpBox;
+    private VBox receiverPane;
+    private VBox senderPane;
+    private Label networkHintLabel;
     private ComboBox<String> ipAddressField;
+    private Button findBtn;
 
     private record CipherPreset(String displayName, PermutationMode perm, DiffusionMode diff) {}
 
@@ -87,6 +97,11 @@ public class MainView {
 
     public MainView(CipherController controller) {
         this.controller = controller;
+        fractalcipher.exception.ErrorHandler.setErrorListener(msg -> {
+            setTransferBusy(false, null);
+            AppDialogs.showError(msg);
+        });
+
         this.previewPane = new PreviewPane(this::getStage, this::switchToAdvancedMode);
         this.advancedPane = new AdvancedCipherPane(this::onCustomCipherApplied, this::switchToMainScreen);
         this.advancedPane.getView().setVisible(false);
@@ -105,12 +120,14 @@ public class MainView {
     }
 
     public void onOperationCompleted(File resultFile) {
+        setTransferBusy(false, null);
         CipherMode mode = getSelectedMode();
         boolean isDecrypted = (mode == CipherMode.DECRYPT || mode == CipherMode.NETWORK_RECEIVE);
         previewPane.setResult(resultFile, isDecrypted);
     }
 
     public void onMessage(String message) {
+        setTransferBusy(false, null);
         if (message != null && !message.isBlank()) {
             AppDialogs.showAlert(message);
         }
@@ -176,8 +193,12 @@ public class MainView {
         outputChosen = false;
         selectedFile = null;
         outputDir = null;
+        setTransferBusy(false, null);
+
         fileLabel.setText(isFolderMode() ? "Папка не выбрана" : "Файл не выбран");
+        fileLabel.setStyle("-fx-text-fill: #bbb;");
         outputLabel.setText("Папка результата не выбрана");
+        outputLabel.setStyle("-fx-text-fill: #bbb;");
         previewPane.clear();
 
         boolean isSender = (mode == CipherMode.NETWORK_SEND);
@@ -186,11 +207,16 @@ public class MainView {
         if (networkBox != null) {
             networkBox.setVisible(isSender || isReceiver);
             networkBox.setManaged(isSender || isReceiver);
-            serverIpLabel.setVisible(isReceiver);
-            serverIpLabel.setManaged(isReceiver);
-            clientIpBox.setVisible(isSender);
-            clientIpBox.setManaged(isSender);
+            receiverPane.setVisible(isReceiver);
+            receiverPane.setManaged(isReceiver);
+            senderPane.setVisible(isSender);
+            senderPane.setManaged(isSender);
         }
+
+        if (isSender) {
+            triggerDeviceDiscovery(false);
+        }
+
         updateEnabledState();
     }
 
@@ -266,15 +292,16 @@ public class MainView {
         backBtn.setManaged(false);
 
         sidebar.getChildren().addAll(
+                backBtn,
                 buildDropZone(), fileLabel,
                 new Separator(),
                 section("Режим", buildModeButtons()),
-                section("Обмен по сети", buildNetworkButtons()),
+                buildNetworkSection(),
                 buildPresetSection(),
                 new Separator(),
                 buildOutputZone(), outputLabel,
                 new Separator(),
-                buildRunButton()
+                buildRunSection()
         );
 
         ScrollPane scroll = new ScrollPane(sidebar);
@@ -293,19 +320,38 @@ public class MainView {
     private Node buildPresetSection() {
         Label lbl = new Label("Готовый шифр");
         lbl.setStyle("-fx-text-fill: white; -fx-font-weight: bold;");
-        Button infoBtn = new Button("i");
-        infoBtn.setStyle("-fx-background-color: #0078d4; -fx-text-fill: white; -fx-font-size: 10px; -fx-font-weight: bold; -fx-min-width: 16px; -fx-min-height: 16px; -fx-padding: 0; -fx-background-radius: 8; -fx-cursor: hand;");
-        infoBtn.setTooltip(new Tooltip("Справка: какой шифр для чего лучше подходит"));
-        infoBtn.setOnAction(e -> AppDialogs.showPresetsInfo(getStage()));
+        Button infoBtn = createSmallInfoButton("Справка: какой шифр для чего лучше подходит",
+                () -> AppDialogs.showPresetsInfo(getStage()));
         HBox header = new HBox(6, lbl, infoBtn);
         header.setAlignment(Pos.CENTER_LEFT);
         return new VBox(6, header, buildPresetButtons());
+    }
+
+    private Node buildNetworkSection() {
+        Label lbl = new Label("Обмен по сети");
+        lbl.setStyle("-fx-text-fill: white; -fx-font-weight: bold;");
+        Button infoBtn = createSmallInfoButton("Как передать файл на другой компьютер",
+                () -> AppDialogs.showNetworkHelp(getStage()));
+        HBox header = new HBox(6, lbl, infoBtn);
+        header.setAlignment(Pos.CENTER_LEFT);
+        return new VBox(6, header, buildNetworkButtons());
+    }
+
+    private Button createSmallInfoButton(String tooltipText, Runnable onClick) {
+        Button btn = new Button("?");
+        btn.setStyle("-fx-background-color: #0078d4; -fx-text-fill: white; -fx-font-size: 10px; " +
+                "-fx-font-weight: bold; -fx-min-width: 17px; -fx-min-height: 17px; -fx-padding: 0; " +
+                "-fx-background-radius: 9; -fx-cursor: hand;");
+        btn.setTooltip(new Tooltip(tooltipText));
+        btn.setOnAction(e -> onClick.run());
+        return btn;
     }
 
     private Node buildModeButtons() {
         GridPane grid = new GridPane();
         grid.setHgap(6);
         grid.setVgap(6);
+
         addModeToggle(grid, "Шифрование", CipherMode.ENCRYPT, 0, 0);
         addModeToggle(grid, "Расшифровка", CipherMode.DECRYPT, 1, 0);
         addModeToggle(grid, "Шифр. папки", CipherMode.BENCRYPT, 0, 1);
@@ -313,59 +359,133 @@ public class MainView {
         benchmarkBtn = addModeToggle(grid, "Бенчмарк", CipherMode.BENCHMARK, 0, 2);
         benchmarkBtn.setVisible(false);
         benchmarkBtn.setManaged(false);
+
         modeGroup.selectToggle(null);
         modeChosen = false;
         return grid;
     }
 
     private Node buildNetworkButtons() {
+        VBox container = new VBox(8);
         GridPane grid = new GridPane();
         grid.setHgap(6);
         grid.setVgap(6);
+
         ToggleButton sendBtn = addModeToggle(grid, "Отправить", CipherMode.NETWORK_SEND, 0, 0);
         ToggleButton recvBtn = addModeToggle(grid, "Получить", CipherMode.NETWORK_RECEIVE, 1, 0);
-        sendBtn.setOpacity(0.85);
-        recvBtn.setOpacity(0.85);
-        networkBox = new VBox(6);
+        sendBtn.setTooltip(new Tooltip("Зашифровать картинку и отправить на другой ПК"));
+        recvBtn.setTooltip(new Tooltip("Принять картинку от другого ПК по локальной сети"));
+
+        networkBox = new VBox(8);
         networkBox.setVisible(false);
         networkBox.setManaged(false);
-        networkBox.setPadding(new Insets(5, 0, 5, 0));
-        serverIpLabel = new Label("Ваш IP: " + CipherUtils.getLocalIpAddress());
-        serverIpLabel.setStyle("-fx-text-fill: #4caf50; -fx-font-weight: bold; -fx-font-size: 12px;");
-        serverIpLabel.setWrapText(true);
-        serverIpLabel.setVisible(false);
-        serverIpLabel.setManaged(false);
-        clientIpBox = new HBox(5);
-        clientIpBox.setAlignment(Pos.CENTER_LEFT);
-        ipAddressField = new ComboBox<>();
-        ipAddressField.setPromptText("Выберите IP получателя");
-        ipAddressField.setPrefWidth(160);
-        ipAddressField.setEditable(true);
-        ipAddressField.setStyle("-fx-background-color: #3a3a3a; -fx-text-fill: white;");
-        Button findBtn = new Button("Найти");
-        findBtn.setStyle("-fx-background-color: #0078d4; -fx-text-fill: white; -fx-font-size: 11px;");
-        findBtn.setOnAction(e -> {
-            findBtn.setDisable(true);
-            findBtn.setText("Поиск...");
-            Thread searchThread = new Thread(() -> {
-                List<String> found = controller.discoverNetworkDevices();
-                Platform.runLater(() -> {
-                    findBtn.setDisable(false);
-                    findBtn.setText("Найти");
-                    ipAddressField.getItems().setAll(found);
-                    if (found.isEmpty()) AppDialogs.showAlert("Устройства не найдены.\nВведите IP вручную.");
-                    else ipAddressField.show();
-                });
-            }, "network-discovery");
-            searchThread.setDaemon(true);
-            searchThread.start();
+        networkBox.setPadding(new Insets(8));
+        networkBox.setStyle("-fx-background-color: #343434; -fx-background-radius: 6; " +
+                "-fx-border-color: #4a4a4a; -fx-border-radius: 6;");
+
+        // --- Панель получателя ---
+        receiverPane = new VBox(6);
+        String localIp = CipherUtils.getLocalIpAddress();
+        Label ipCaption = new Label("Ваш IP для отправителя:");
+        ipCaption.setStyle("-fx-text-fill: #bbb; -fx-font-size: 11px;");
+        Label ipValueLabel = new Label(localIp);
+        ipValueLabel.setStyle("-fx-text-fill: #4caf50; -fx-font-weight: bold; -fx-font-size: 13px;");
+        Button copyIpBtn = new Button("Копировать");
+        copyIpBtn.setStyle("-fx-background-color: #444; -fx-text-fill: white; -fx-font-size: 11px; -fx-cursor: hand;");
+        copyIpBtn.setOnAction(e -> {
+            ClipboardContent content = new ClipboardContent();
+            content.putString(localIp);
+            Clipboard.getSystemClipboard().setContent(content);
+            copyIpBtn.setText("Скопировано ✓");
+            PauseTransition pause = new PauseTransition(Duration.seconds(2));
+            pause.setOnFinished(ev -> copyIpBtn.setText("Копировать"));
+            pause.play();
         });
-        clientIpBox.getChildren().addAll(ipAddressField, findBtn);
-        clientIpBox.setVisible(false);
-        clientIpBox.setManaged(false);
-        networkBox.getChildren().addAll(serverIpLabel, clientIpBox);
-        grid.add(networkBox, 0, 1, 2, 1);
-        return grid;
+        HBox ipRow = new HBox(8, ipValueLabel, copyIpBtn);
+        ipRow.setAlignment(Pos.CENTER_LEFT);
+        Label recvSteps = new Label("1. Укажите папку сохранения ниже.\n2. Нажмите «Ожидать файл».\n3. Сообщите свой IP отправителю.");
+        recvSteps.setStyle("-fx-text-fill: #ccc; -fx-font-size: 11px;");
+        recvSteps.setWrapText(true);
+        receiverPane.getChildren().addAll(ipCaption, ipRow, recvSteps);
+        receiverPane.setVisible(false);
+        receiverPane.setManaged(false);
+
+        // --- Панель отправителя ---
+        senderPane = new VBox(6);
+        Label targetCaption = new Label("IP получателя в локальной сети:");
+        targetCaption.setStyle("-fx-text-fill: #bbb; -fx-font-size: 11px;");
+        ipAddressField = new ComboBox<>();
+        ipAddressField.setPromptText("Например: 192.168.1.15");
+        ipAddressField.setMaxWidth(Double.MAX_VALUE);
+        ipAddressField.setEditable(true);
+        ipAddressField.setStyle("-fx-background-color: #2b2b2b; -fx-text-fill: white;");
+        ipAddressField.getEditor().textProperty().addListener((obs, oldV, newV) -> updateEnabledState());
+        ipAddressField.valueProperty().addListener((obs, oldV, newV) -> updateEnabledState());
+        HBox.setHgrow(ipAddressField, Priority.ALWAYS);
+
+        findBtn = new Button("Найти");
+        findBtn.setStyle("-fx-background-color: #0078d4; -fx-text-fill: white; -fx-font-size: 11px; -fx-cursor: hand;");
+        findBtn.setTooltip(new Tooltip("Автоматически найти открытые приёмники в локальной сети"));
+        findBtn.setOnAction(e -> triggerDeviceDiscovery(true));
+
+        HBox clientIpRow = new HBox(6, ipAddressField, findBtn);
+        clientIpRow.setAlignment(Pos.CENTER_LEFT);
+
+        networkHintLabel = new Label("Получатель должен заранее нажать «Получить» → «Ожидать файл».");
+        networkHintLabel.setStyle("-fx-text-fill: #aaa; -fx-font-size: 11px;");
+        networkHintLabel.setWrapText(true);
+
+        senderPane.getChildren().addAll(targetCaption, clientIpRow, networkHintLabel);
+        senderPane.setVisible(false);
+        senderPane.setManaged(false);
+
+        networkBox.getChildren().addAll(receiverPane, senderPane);
+        container.getChildren().addAll(grid, networkBox);
+        return container;
+    }
+
+    private void triggerDeviceDiscovery(boolean manualClick) {
+        if (findBtn == null) return;
+        findBtn.setDisable(true);
+        findBtn.setText("Поиск...");
+        networkHintLabel.setText("Ищем устройства с открытым приёмом в сети...");
+        networkHintLabel.setStyle("-fx-text-fill: #9ad; -fx-font-size: 11px;");
+
+        Thread searchThread = new Thread(() -> {
+            List<String> found = controller.discoverNetworkDevices();
+            Platform.runLater(() -> {
+                findBtn.setDisable(false);
+                findBtn.setText("Найти");
+                ipAddressField.getItems().setAll(found);
+
+                if (found.isEmpty()) {
+                    networkHintLabel.setText("Никого не найдено. Убедитесь, что получатель нажал «Ожидать файл», или введите IP вручную.");
+                    networkHintLabel.setStyle("-fx-text-fill: #f0a500; -fx-font-size: 11px;");
+                    if (manualClick) {
+                        AppDialogs.showAlert("Активные получатели в локальной сети не найдены.\n\nПопросите получателя нажать «Получить» → «Ожидать файл» или введите его IP вручную.");
+                    }
+                } else {
+                    networkHintLabel.setText("Найдено устройств: " + found.size() + ". Выберите IP из списка.");
+                    networkHintLabel.setStyle("-fx-text-fill: #4caf50; -fx-font-size: 11px;");
+                    if (found.size() == 1 && getEnteredIp().isEmpty()) {
+                        ipAddressField.setValue(found.get(0));
+                    } else if (manualClick) {
+                        ipAddressField.show();
+                    }
+                }
+                updateEnabledState();
+            });
+        }, "network-discovery");
+        searchThread.setDaemon(true);
+        searchThread.start();
+    }
+
+    private String getEnteredIp() {
+        if (ipAddressField == null) return "";
+        String editorText = ipAddressField.getEditor() != null ? ipAddressField.getEditor().getText().trim() : "";
+        if (!editorText.isEmpty()) return editorText;
+        String value = ipAddressField.getValue();
+        return value != null ? value.trim() : "";
     }
 
     private ToggleButton addModeToggle(GridPane grid, String text, CipherMode mode, int col, int row) {
@@ -373,7 +493,7 @@ public class MainView {
         btn.setToggleGroup(modeGroup);
         btn.setUserData(mode);
         btn.setPrefWidth(140);
-        btn.setStyle("-fx-text-fill: white; -fx-background-color: #444;");
+        btn.setStyle("-fx-text-fill: white; -fx-background-color: #444; -fx-cursor: hand;");
         btn.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
             if (btn.isSelected()) event.consume();
         });
@@ -396,7 +516,7 @@ public class MainView {
             btn.setToggleGroup(presetGroup);
             btn.setUserData(preset);
             btn.setMaxWidth(Double.MAX_VALUE);
-            btn.setStyle("-fx-text-fill: white; -fx-background-color: #444; -fx-alignment: CENTER_LEFT;");
+            btn.setStyle("-fx-text-fill: white; -fx-background-color: #444; -fx-alignment: CENTER_LEFT; -fx-cursor: hand;");
             btn.selectedProperty().addListener((obs, was, is) -> {
                 if (is) {
                     currentPerm = preset.perm();
@@ -414,11 +534,13 @@ public class MainView {
             });
             vbox.getChildren().add(btn);
         }
+
         customCipherLabel = new Label("Выбран свой шифр (см. настройки)");
         customCipherLabel.setStyle("-fx-text-fill: #f0a500; -fx-font-size: 11px; -fx-wrap-text: true;");
         customCipherLabel.setVisible(false);
         customCipherLabel.setManaged(false);
         vbox.getChildren().add(customCipherLabel);
+
         advancedBtn = new Button("Расширенные настройки...");
         advancedBtn.setMaxWidth(Double.MAX_VALUE);
         advancedBtn.setStyle("-fx-background-color: #3a3a3a; -fx-text-fill: #ccc; -fx-cursor: hand;");
@@ -432,25 +554,31 @@ public class MainView {
     private Node buildDropZone() {
         dropZoneBox = new VBox(8);
         dropZoneBox.setAlignment(Pos.CENTER);
-        dropZoneBox.setPrefHeight(120);
-        dropZoneBox.setStyle("-fx-border-color: #888; -fx-border-style: dashed; -fx-border-width: 2; -fx-border-radius: 8; -fx-background-color: #3a3a3a; -fx-background-radius: 8;");
+        dropZoneBox.setPrefHeight(110);
+        dropZoneBox.setStyle("-fx-border-color: #888; -fx-border-style: dashed; -fx-border-width: 2; " +
+                "-fx-border-radius: 8; -fx-background-color: #3a3a3a; -fx-background-radius: 8;");
+
         dropHint = new Label("Сначала выберите режим");
         dropHint.setStyle("-fx-text-fill: #ddd; -fx-text-alignment: center;");
         dropHint.setWrapText(true);
+
         chooseButton = new Button("Выбрать входной файл/папку");
         chooseButton.setDisable(true);
         chooseButton.setOnAction(e -> onChooseInput());
+
         dropZoneBox.getChildren().addAll(dropHint, chooseButton);
+
         dropZoneBox.setOnDragOver(event -> {
-            if (!modeChosen) {
+            if (!modeChosen || getSelectedMode() == CipherMode.NETWORK_RECEIVE) {
                 event.consume();
                 return;
             }
             if (event.getDragboard().hasFiles()) event.acceptTransferModes(TransferMode.COPY);
             event.consume();
         });
+
         dropZoneBox.setOnDragDropped(event -> {
-            if (!modeChosen) {
+            if (!modeChosen || getSelectedMode() == CipherMode.NETWORK_RECEIVE) {
                 event.setDropCompleted(false);
                 event.consume();
                 return;
@@ -481,25 +609,35 @@ public class MainView {
     private Node buildOutputZone() {
         outputZoneBox = new VBox(8);
         outputZoneBox.setAlignment(Pos.CENTER);
-        outputZoneBox.setPrefHeight(100);
-        outputZoneBox.setStyle("-fx-border-color: #888; -fx-border-style: dashed; -fx-border-width: 2; -fx-border-radius: 8; -fx-background-color: #3a3a3a; -fx-background-radius: 8;");
+        outputZoneBox.setPrefHeight(95);
+        outputZoneBox.setStyle("-fx-border-color: #888; -fx-border-style: dashed; -fx-border-width: 2; " +
+                "-fx-border-radius: 8; -fx-background-color: #3a3a3a; -fx-background-radius: 8;");
+
         outputHint = new Label("Сначала выберите входной файл/папку");
         outputHint.setStyle("-fx-text-fill: #ddd; -fx-text-alignment: center;");
         outputHint.setWrapText(true);
+
         chooseOutputButton = new Button("Выбрать папку результата");
         chooseOutputButton.setDisable(true);
         chooseOutputButton.setOnAction(e -> onChooseOutput());
+
         outputZoneBox.getChildren().addAll(outputHint, chooseOutputButton);
+
         outputZoneBox.setOnDragOver(event -> {
-            if (!modeChosen || !inputChosen) {
+            CipherMode m = getSelectedMode();
+            boolean canDrop = modeChosen && (inputChosen || m == CipherMode.NETWORK_RECEIVE);
+            if (!canDrop) {
                 event.consume();
                 return;
             }
             if (event.getDragboard().hasFiles()) event.acceptTransferModes(TransferMode.COPY);
             event.consume();
         });
+
         outputZoneBox.setOnDragDropped(event -> {
-            if (!modeChosen || !inputChosen) {
+            CipherMode m = getSelectedMode();
+            boolean canDrop = modeChosen && (inputChosen || m == CipherMode.NETWORK_RECEIVE);
+            if (!canDrop) {
                 event.setDropCompleted(false);
                 event.consume();
                 return;
@@ -518,13 +656,36 @@ public class MainView {
         return outputZoneBox;
     }
 
-    private Node buildRunButton() {
+    private Node buildRunSection() {
         runButton = new Button("Запустить");
         runButton.setPrefWidth(Double.MAX_VALUE);
-        runButton.setStyle("-fx-background-color: #0078d4; -fx-text-fill: white; -fx-font-weight: bold;");
+        runButton.setPrefHeight(36);
+        runButton.setStyle("-fx-background-color: #0078d4; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;");
         runButton.setDisable(true);
         runButton.setOnAction(e -> onRun());
-        return runButton;
+
+        ProgressIndicator spinner = new ProgressIndicator();
+        spinner.setPrefSize(18, 18);
+        transferStatusLabel = new Label("Ожидание...");
+        transferStatusLabel.setStyle("-fx-text-fill: #9ad; -fx-font-size: 11px;");
+        transferStatusLabel.setWrapText(true);
+        transferStatusBox = new HBox(8, spinner, transferStatusLabel);
+        transferStatusBox.setAlignment(Pos.CENTER_LEFT);
+        transferStatusBox.setVisible(false);
+        transferStatusBox.setManaged(false);
+        return new VBox(8, runButton, transferStatusBox);
+    }
+
+    private void setTransferBusy(boolean busy, String statusText) {
+        this.isTransferring = busy;
+        if (transferStatusBox != null) {
+            transferStatusBox.setVisible(busy);
+            transferStatusBox.setManaged(busy);
+            if (statusText != null) {
+                transferStatusLabel.setText(statusText);
+            }
+        }
+        updateEnabledState();
     }
 
     private void onChooseInput() {
@@ -561,8 +722,8 @@ public class MainView {
         chooser.setTitle("Выберите изображение");
         String[] patterns = imageExtensions.stream().map(ext -> {
             String clean = ext.trim().toLowerCase();
-            if (clean.startsWith("*.")) return clean;
-            if (clean.startsWith(".")) return "*" + clean;
+            if (clean.startsWith(".")) return clean;
+            if (clean.startsWith(".")) return "" + clean;
             return "*." + clean;
         }).toArray(String[]::new);
         if (patterns.length > 0) {
@@ -621,37 +782,47 @@ public class MainView {
                 AppDialogs.showAlert("Ошибка: режим не распознан.");
                 return;
             }
+
             boolean needOutput = (mode != CipherMode.BENCHMARK && mode != CipherMode.NETWORK_SEND);
             boolean needInput = (mode != CipherMode.NETWORK_RECEIVE);
             boolean needMethods = (mode == CipherMode.ENCRYPT || mode == CipherMode.BENCRYPT || mode == CipherMode.NETWORK_SEND);
+
             if (!modeChosen
                     || (needInput && (!inputChosen || selectedFile == null))
                     || (needOutput && (!outputChosen || outputDir == null))) {
-                AppDialogs.showAlert("Выберите режим" + (needInput ? " и входной файл/папку" : "") + (needOutput ? " и папку результата" : ""));
+                AppDialogs.showAlert("Выберите режим"
+                        + (needInput ? " и входной файл/папку" : "")
+                        + (needOutput ? " и папку результата" : ""));
                 return;
             }
+
             if (needMethods && (currentPerm == null || currentDiff == null)) {
                 AppDialogs.showAlert("Выберите готовый шифр или настройте свой в «Расширенных настройках».");
                 return;
             }
+
             Set<File> skipFiles = Collections.emptySet();
             if (mode != CipherMode.BENCHMARK && mode != CipherMode.NETWORK_SEND && mode != CipherMode.NETWORK_RECEIVE) {
                 Set<File> result = FileConflictResolver.resolve(selectedFile, outputDir, mode, getStage());
                 if (result == null) return;
                 skipFiles = result;
             }
+
             String ip = null;
             if (mode == CipherMode.NETWORK_SEND) {
-                if (ipAddressField != null) {
-                    String editorText = ipAddressField.getEditor() != null ? ipAddressField.getEditor().getText().trim() : "";
-                    String value = ipAddressField.getValue();
-                    ip = !editorText.isEmpty() ? editorText : (value != null ? value.trim() : "");
-                }
-                if (ip == null || ip.isEmpty()) {
-                    AppDialogs.showAlert("Введите IP-адрес получателя!\nНажмите «Найти», чтобы автоматически найти устройства в сети.");
+                ip = getEnteredIp();
+                if (ip.isEmpty()) {
+                    AppDialogs.showAlert("Укажите IP-адрес получателя.\nНажмите «Найти» или введите IP вручную.");
                     return;
                 }
             }
+
+            if (mode == CipherMode.NETWORK_RECEIVE) {
+                setTransferBusy(true, "Ожидаем подключение отправителя (IP: " + CipherUtils.getLocalIpAddress() + ")...");
+            } else if (mode == CipherMode.NETWORK_SEND) {
+                setTransferBusy(true, "Шифруем и отправляем на " + ip + "...");
+            }
+
             if (onAction != null) {
                 onAction.accept(new CipherTask(
                         mode,
@@ -665,8 +836,8 @@ public class MainView {
                 ));
             }
         } catch (Throwable t) {
-            String safeMsg = fractalcipher.exception.ErrorHandler.handle(t);
-            AppDialogs.showAlert(safeMsg);
+            setTransferBusy(false, null);
+            fractalcipher.exception.ErrorHandler.handle(t);
         }
     }
 
@@ -675,42 +846,71 @@ public class MainView {
         boolean needOutput = (mode != CipherMode.BENCHMARK && mode != CipherMode.NETWORK_SEND);
         boolean needInput = (mode != CipherMode.NETWORK_RECEIVE);
         boolean needMethods = (mode == CipherMode.ENCRYPT || mode == CipherMode.BENCRYPT || mode == CipherMode.NETWORK_SEND);
+
         for (Toggle t : presetGroup.getToggles()) {
             if (t instanceof ToggleButton btn) {
-                btn.setDisable(!modeChosen || !needMethods);
+                btn.setDisable(!modeChosen || !needMethods || isTransferring);
                 btn.setOpacity((!modeChosen || !needMethods) ? 0.4 : 1.0);
             }
         }
-        if (dropZoneBox != null) dropZoneBox.setDisable(!modeChosen || !needInput);
-        if (chooseButton != null) chooseButton.setDisable(!modeChosen || !needInput);
+
+        if (dropZoneBox != null) {
+            dropZoneBox.setVisible(needInput);
+            dropZoneBox.setManaged(needInput);
+            dropZoneBox.setDisable(!modeChosen || !needInput || isTransferring);
+        }
+        if (fileLabel != null) {
+            fileLabel.setVisible(needInput);
+            fileLabel.setManaged(needInput);
+        }
+        if (chooseButton != null) chooseButton.setDisable(!modeChosen || !needInput || isTransferring);
+
         if (outputZoneBox != null) {
             outputZoneBox.setVisible(needOutput);
             outputZoneBox.setManaged(needOutput);
-            outputZoneBox.setDisable(!needOutput || !modeChosen);
+            outputZoneBox.setDisable(!needOutput || !modeChosen || isTransferring);
         }
-        if (chooseOutputButton != null) chooseOutputButton.setDisable(!needOutput || !modeChosen);
+        if (chooseOutputButton != null) chooseOutputButton.setDisable(!needOutput || !modeChosen || isTransferring);
         if (outputLabel != null) {
             outputLabel.setVisible(needOutput);
             outputLabel.setManaged(needOutput);
         }
+
         if (dropHint != null) {
             if (!modeChosen) dropHint.setText("Сначала выберите режим");
-            else if (mode == CipherMode.NETWORK_RECEIVE) dropHint.setText("Входной файл не требуется — данные придут по сети");
             else if (mode == CipherMode.BENCHMARK) dropHint.setText("Перетащите файл ИЛИ папку сюда\nФорматы: " + String.join(", ", imageExtensions));
             else if (isFolderMode()) dropHint.setText("Перетащите папку с изображениями\nФорматы: " + String.join(", ", imageExtensions));
+            else if (mode == CipherMode.NETWORK_SEND) dropHint.setText("Выберите картинку для отправки\nФорматы: " + String.join(", ", imageExtensions));
             else dropHint.setText("Перетащите файл сюда\nФорматы: " + String.join(", ", imageExtensions));
         }
+
         if (outputHint != null && needOutput) {
             if (!modeChosen) outputHint.setText("Сначала выберите режим");
-            else if (mode == CipherMode.NETWORK_RECEIVE) outputHint.setText("Выберите папку для сохранения принятого файла");
+            else if (mode == CipherMode.NETWORK_RECEIVE) outputHint.setText("Куда сохранить принятую картинку");
             else if (!inputChosen && needInput) outputHint.setText("Сначала выберите входной файл/папку");
             else outputHint.setText("Перетащите папку для результата сюда");
         }
+
         if (runButton != null) {
+            if (mode == CipherMode.NETWORK_SEND) {
+                runButton.setText("Зашифровать и отправить");
+            } else if (mode == CipherMode.NETWORK_RECEIVE) {
+                runButton.setText("Ожидать файл");
+            } else {
+                runButton.setText("Запустить");
+            }
+
             boolean methodsChosen = !needMethods || (currentPerm != null && currentDiff != null);
             boolean outputIsReady = !needOutput || outputChosen;
             boolean inputIsReady = !needInput || (inputChosen && selectedFile != null);
-            runButton.setDisable(!(modeChosen && inputIsReady && outputIsReady && methodsChosen));
+            boolean ipIsReady = (mode != CipherMode.NETWORK_SEND) || !getEnteredIp().isEmpty();
+            runButton.setDisable(isTransferring || !(modeChosen && inputIsReady && outputIsReady && methodsChosen && ipIsReady));
+        }
+    }
+
+    public void onBenchmarkCompleted(List<fractalcipher.metrics.BenchmarkResult> results) {
+        if (results != null && !results.isEmpty()) {
+            BenchmarkResultsDialog.show(getStage(), results);
         }
     }
 

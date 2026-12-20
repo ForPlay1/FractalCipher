@@ -9,6 +9,7 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.Stage;
+import javafx.application.Platform;
 
 import java.io.File;
 import java.nio.file.Path;
@@ -18,7 +19,17 @@ final class AppDialogs {
     private AppDialogs() {}
 
     static void showAlert(String message) {
-        new Alert(Alert.AlertType.INFORMATION, message).showAndWait();
+        runOnFxThread(() -> new Alert(Alert.AlertType.INFORMATION, message).showAndWait());
+    }
+
+    static void showError(String message) {
+        runOnFxThread(() -> {
+            Alert alert = new Alert(Alert.AlertType.ERROR);
+            alert.setTitle("Ошибка");
+            alert.setHeaderText("Произошла ошибка при выполнении операции");
+            alert.setContentText(message);
+            alert.showAndWait();
+        });
     }
 
     static void showSettingsDialog(Stage owner, Runnable onDevModeClicked) {
@@ -80,6 +91,29 @@ final class AppDialogs {
         });
     }
 
+    static void showBenchmarkResults(Stage owner, String reportText) {
+        runOnFxThread(() -> {
+            Alert alert = new Alert(Alert.AlertType.INFORMATION);
+            if (owner != null) {
+                alert.initOwner(owner);
+            }
+            alert.setTitle("Результаты бенчмарка");
+            alert.setHeaderText("Сводная таблица тестирования алгоритмов");
+
+            TextArea textArea = new TextArea(reportText);
+            textArea.setEditable(false);
+            textArea.setWrapText(false);
+            textArea.setPrefWidth(820);
+            textArea.setPrefHeight(480);
+            textArea.setStyle("-fx-font-family: 'Consolas', 'Courier New', monospace; -fx-font-size: 12px;");
+
+            alert.getDialogPane().setContent(textArea);
+            alert.setResizable(true);
+            alert.showAndWait();
+        });
+    }
+
+
     private static TextField addPathRow(GridPane grid, int row, String label, Stage owner,
                                         String chooserTitle, Path initialPath, String defaultText, String promptText) {
         TextField field = new TextField(initialPath != null ? initialPath.toAbsolutePath().toString() : "");
@@ -130,6 +164,42 @@ final class AppDialogs {
         alert.showAndWait();
     }
 
+    static void showNetworkHelp(Stage owner) {
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        if (owner != null) {
+            alert.initOwner(owner);
+        }
+        alert.setTitle("Справка: обмен по сети");
+        alert.setHeaderText("Как передать зашифрованное изображение");
+
+        String text = """
+                1. На компьютере-получателе:
+                   • Нажмите «Получить».
+                   • Выберите папку, куда сохранить расшифрованное фото.
+                   • Нажмите «Ожидать файл».
+
+                2. На компьютере-отправителе:
+                   • Нажмите «Отправить» — программа сама поищет получателей в сети.
+                   • Выберите найденный IP из списка или введите его вручную.
+                   • Выберите картинку, шифр и нажмите «Зашифровать и отправить».
+
+                Важно:
+                • Оба устройства должны быть в одной локальной сети (Wi-Fi или кабель).
+                • Ключ шифрования создаётся автоматически (ECDH P-256), вручную передавать его не нужно.
+                • Если поиск не сработал, проверьте, не блокирует ли брандмауэр порты 8888 (TCP) и 8889 (UDP).
+                """;
+
+        TextArea textArea = new TextArea(text);
+        textArea.setEditable(false);
+        textArea.setWrapText(true);
+        textArea.setPrefWidth(480);
+        textArea.setPrefHeight(310);
+        textArea.setStyle("-fx-font-family: 'Segoe UI', sans-serif; -fx-font-size: 13px;");
+
+        alert.getDialogPane().setContent(textArea);
+        alert.showAndWait();
+    }
+
     private static File chooseDirectory(Stage owner, String title, Path initialPath) {
         DirectoryChooser chooser = new DirectoryChooser();
         chooser.setTitle(title);
@@ -138,4 +208,14 @@ final class AppDialogs {
         }
         return chooser.showDialog(owner);
     }
+
+    private static void runOnFxThread(Runnable action) {
+        if (Platform.isFxApplicationThread()) {
+            action.run();
+        } else {
+            Platform.runLater(action);
+        }
+    }
+
+
 }

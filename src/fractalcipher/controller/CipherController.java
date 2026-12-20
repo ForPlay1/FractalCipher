@@ -70,9 +70,19 @@ public class CipherController {
     /** Колбэк для сообщений, которые должны быть видны в UI. */
     private volatile Consumer<String> onMessageReady;
 
+
+    private volatile Consumer<List<BenchmarkResult>> onBenchmarkReady;
+
+    public void setOnBenchmarkReady(Consumer<List<BenchmarkResult>> listener) {
+        this.onBenchmarkReady = listener;
+    }
+
+
+
     public void setOnMessageReady(Consumer<String> listener) {
         this.onMessageReady = listener;
     }
+
 
     private void notifyUser(String message) {
         Consumer<String> listener = this.onMessageReady;
@@ -135,10 +145,8 @@ public class CipherController {
                 }
             }
             AppLogger.info("Операция успешно завершена.");
-        } catch (Throwable t) {
-            String safeMsg = ErrorHandler.handle(t);
-            AppLogger.error("Операция аварийно завершена", t);
-            notifyUser(safeMsg);
+        } catch (Throwable ex) {
+            ErrorHandler.handle("Операция аварийно завершена", ex);
         }
     }
 
@@ -161,7 +169,8 @@ public class CipherController {
      * Режим отправителя: подключается, обменивается ключами ECDH,
      * шифрует файл и отправляет его.
      */
-    private void runNetworkSend(PermutationMode perm, DiffusionMode diff, File inputFile, String targetIp, EncryptionMode encryptionMode) {
+    private void runNetworkSend(PermutationMode perm, DiffusionMode diff, File inputFile,
+                                String targetIp, EncryptionMode encryptionMode) {
         if (targetIp == null || targetIp.trim().isEmpty()) {
             notifyUser("Введите IP-адрес получателя.");
             return;
@@ -178,7 +187,8 @@ public class CipherController {
             EcdhKeyExchange ecdh = new EcdhKeyExchange();
 
             // 1. Подключаемся и обмениваемся ключами (получаем masterKey)
-            try (NetworkTransferManager.SenderSession session = NetworkTransferManager.connectAsSender(targetIp, NetworkTransferManager.DEFAULT_PORT, ecdh)) {
+            try (NetworkTransferManager.SenderSession session =
+                         NetworkTransferManager.connectAsSender(targetIp, NetworkTransferManager.DEFAULT_PORT, ecdh)) {
                 byte[] masterKey = session.getMasterKey();
 
                 // 2. Шифруем файл
@@ -206,17 +216,17 @@ public class CipherController {
                 session.sendPacket(packet);
 
                 // 5. Сохраняем локальную копию зашифрованного файла (для UI)
-                File localEncrypted = new File(inputFile.getParent(), CipherUtils.safeStem(inputFile.getName()) + "_encrypted_net.png");
+                File localEncrypted = new File(inputFile.getParent(),
+                        CipherUtils.safeStem(inputFile.getName()) + "_encrypted_net.png");
                 ImageIO.write(encrypted.getImage(), "png", localEncrypted);
 
                 if (onResultReady != null) onResultReady.accept(localEncrypted);
                 AppLogger.info("Файл успешно отправлен получателю " + targetIp);
-                notifyUser("Файл успешно отправлен на " + targetIp + "\n\nЗашифрованная копия сохранена: " + localEncrypted.getName());
+                notifyUser("Файл успешно отправлен на " + targetIp
+                        + "\n\nЗашифрованная копия сохранена: " + localEncrypted.getName());
             }
         } catch (Exception e) {
-            String safeMsg = ErrorHandler.handle(e);
-            AppLogger.error("Ошибка сетевого режима (Отправитель)", e);
-            notifyUser(safeMsg);
+            ErrorHandler.handle("Ошибка сетевого режима (Отправитель)", e);
         }
     }
 
@@ -232,23 +242,28 @@ public class CipherController {
             EcdhKeyExchange ecdh = new EcdhKeyExchange();
 
             // 1. Открываем сервер, ждем отправителя, обмениваемся ключами
-            try (NetworkTransferManager.ReceiverSession session = NetworkTransferManager.openAsReceiver(NetworkTransferManager.DEFAULT_PORT, ecdh)) {
+            try (NetworkTransferManager.ReceiverSession session =
+                         NetworkTransferManager.openAsReceiver(NetworkTransferManager.DEFAULT_PORT, ecdh)) {
                 byte[] masterKey = session.getMasterKey();
 
                 // 2. Принимаем пакет
                 NetworkTransferManager.NetworkPacket packet = session.receivePacket();
                 EncryptionMode encMode = packet.encryptionMode();
                 if (encMode == null) encMode = EncryptionMode.FULL;
+
                 AppLogger.info("Получены данные файла: " + packet.originalFileName()
                         + " [" + packet.permutationName() + " + " + packet.diffusionName() + "]");
 
                 // 3. Расшифровываем
                 ByteArrayInputStream bais = new ByteArrayInputStream(packet.encryptedImageBytes());
                 BufferedImage encryptedBuffered = ImageIO.read(bais);
-                Image encryptedImage = new Image("net_in", packet.originalFileName(), encryptedBuffered, packet.encryptedImageBytes().length, "png");
+                Image encryptedImage = new Image("net_in", packet.originalFileName(),
+                        encryptedBuffered, packet.encryptedImageBytes().length, "png");
 
-                Map<String, Double> permParams = new HashMap<>(CipherUtils.buildPermParams(masterKey, packet.permutationName()));
-                Map<String, Double> diffParams = new HashMap<>(CipherUtils.buildDiffParams(masterKey, packet.diffusionName()));
+                Map<String, Double> permParams = new HashMap<>(
+                        CipherUtils.buildPermParams(masterKey, packet.permutationName()));
+                Map<String, Double> diffParams = new HashMap<>(
+                        CipherUtils.buildDiffParams(masterKey, packet.diffusionName()));
                 permParams.put("isParallel", 1.0);
                 diffParams.put("isParallel", 1.0);
 
@@ -271,9 +286,7 @@ public class CipherController {
                 notifyUser("Файл успешно получен и сохранен:\n" + outFile.getAbsolutePath());
             }
         } catch (Exception e) {
-            String safeMsg = ErrorHandler.handle(e);
-            AppLogger.error("Ошибка сетевого режима (Получатель)", e);
-            notifyUser(safeMsg);
+            ErrorHandler.handle("Ошибка сетевого режима (Получатель)", e);
         }
     }
 
@@ -283,19 +296,16 @@ public class CipherController {
 
     /**
      * Шифрует или расшифровывает одно изображение.
-     * <p>
-     * Для одиночного файла включается <b>внутренний параллелизм</b> (isParallel = 1.0),
+     * Для одиночного файла включается внутренний параллелизм (isParallel = 1.0),
      * чтобы фрактал и хаотическая карта считались на всех ядрах процессора.
-     * </p>
      *
-     * <p><b>Имена файлов.</b>
+     * Имена файлов:
      * <ul>
      *   <li>Шифрование: {@code "photo.png"} → {@code "photo_png_encrypted.png"} + {@code "photo_png_encrypted.key"}.
      *       Расширение входит в имя — файлы {@code photo.png} и {@code photo.jpg} больше не конфликтуют.</li>
      *   <li>Расшифровка: {@code "photo_png_encrypted.png"} → {@code "photo_png_decrypted.png"},
      *       ключ ищется рядом с входным файлом или в папке по умолчанию из {@link AppSettings#getKeysDir()}.</li>
      * </ul>
-     * </p>
      */
     private void runSingle(CipherMode mode, String permutationName, String diffusionName,
                            File inputFile, Image image, File outputDir, Set<File> skipFiles,
@@ -314,7 +324,8 @@ public class CipherController {
             String base = CipherUtils.baseName(inputFile.getName()).replace(CipherUtils.ENCRYPTED_SUFFIX, "");
             targetFile = new File(saveDir, base + "_decrypted.png");
         } else {
-            targetFile = new File(saveDir, CipherUtils.safeStem(inputFile.getName()) + CipherUtils.ENCRYPTED_SUFFIX + ".png");
+            targetFile = new File(saveDir,
+                    CipherUtils.safeStem(inputFile.getName()) + CipherUtils.ENCRYPTED_SUFFIX + ".png");
         }
 
         // 2. Пользователь нажал «Пропустить» для этого файла
@@ -327,7 +338,6 @@ public class CipherController {
         // === 3. Ключ: для decrypt — ищем рядом или в папке настроек, для encrypt — пишем по настройкам ===
         File keyFile;
         byte[] masterKey;
-
         if (isDecrypt) {
             keyFile = resolveLoadKeyFile(inputFile);
             if (!keyFile.exists()) {
@@ -340,8 +350,7 @@ public class CipherController {
                 diffusionName = key.diffusionSourceName;
                 AppLogger.info("Ключ успешно загружен из: " + keyFile.getAbsolutePath());
             } catch (Exception e) {
-                AppLogger.error("Ошибка чтения ключа: " + keyFile.getName(), e);
-                throw new RuntimeException("Ошибка чтения ключа: " + e.getMessage());
+                throw new InvalidInputException("Ошибка чтения ключа (" + keyFile.getName() + "): " + e.getMessage());
             }
         } else {
             keyFile = resolveSaveKeyFile(targetFile);
@@ -352,8 +361,7 @@ public class CipherController {
                 KeyManager.saveKey(newKey, keyFile);
                 AppLogger.info("Сгенерирован и сохранен новый ключ: " + keyFile.getAbsolutePath());
             } catch (IOException e) {
-                AppLogger.error("Не удалось сохранить ключ: " + keyFile.getName(), e);
-                throw new RuntimeException("Не удалось сохранить ключ: " + e.getMessage());
+                throw new IOException("Не удалось сохранить ключ (" + keyFile.getName() + "): " + e.getMessage(), e);
             }
         }
 
@@ -362,7 +370,6 @@ public class CipherController {
                 CipherUtils.buildPermParams(masterKey, permutationName));
         Map<String, Double> diffParams = new HashMap<>(
                 CipherUtils.buildDiffParams(masterKey, diffusionName));
-
         permParams.put("isParallel", 1.0);
         diffParams.put("isParallel", 1.0);
 
@@ -373,15 +380,14 @@ public class CipherController {
                 permParams, diffParams,
                 encryptionMode
         );
-
         Image result = isDecrypt
                 ? handleDecrypt(cipher, image)
                 : handleEncrypt(cipher, image);
 
         // === 5. Запись в targetFile (имя уже посчитано выше) ===
-            ImageIO.write(result.getImage(), "png", targetFile);
-            AppLogger.info((isDecrypt ? "Расшифровано: " : "Зашифровано: ")
-                    + targetFile.getName() + " (" + permutationName + " + " + diffusionName + ")");
+        ImageIO.write(result.getImage(), "png", targetFile);
+        AppLogger.info((isDecrypt ? "Расшифровано: " : "Зашифровано: ")
+                + targetFile.getName() + " (" + permutationName + " + " + diffusionName + ")");
 
         if (onResultReady != null) onResultReady.accept(targetFile);
     }
@@ -395,6 +401,7 @@ public class CipherController {
      * Использует внешний параллелизм (parallelStream по файлам).
      * Внутренний параллелизм фракталов принудительно отключен (isParallel = 0.0),
      * чтобы избежать конфликта потоков (Thread Starvation).
+     *
      * Целевое имя строится через {@link CipherUtils#safeStem(String)}, поэтому
      * {@code photo.png} и {@code photo.jpg} из одной папки дают разные
      * {@code photo_png_encrypted.png} и {@code photo_jpg_encrypted.png}.
@@ -409,16 +416,15 @@ public class CipherController {
             notifyUser("В папке нет изображений для шифрования.");
             return;
         }
-        Arrays.sort(files);
 
+        Arrays.sort(files);
         AppLogger.info("Начало пакетного шифрования. Файлов: " + files.length
                 + " [" + permutationName + " + " + diffusionName + "]");
-
         long startTime = System.currentTimeMillis();
         AtomicInteger ok      = new AtomicInteger(0);
         AtomicInteger skipped = new AtomicInteger(0);
         AtomicInteger failed  = new AtomicInteger(0);
-        final Set<File> skipFinal = skipFiles; // для лямбды
+        final Set<File> skipFinal = skipFiles;
 
         // Внешний параллелизм: параллелим обработку САМИХ ФАЙЛОВ
         Arrays.stream(files).parallel().forEach(file -> {
@@ -430,18 +436,19 @@ public class CipherController {
                 AppLogger.info("Пропущено (по выбору пользователя): " + file.getName());
                 return;
             }
+
             try {
                 Image input = Image.loadFromFile(file.getName(), file.getName(), file);
-
                 byte[] masterKey = new byte[32];
                 new SecureRandom().nextBytes(masterKey);
                 EncryptionKey key = new EncryptionKey(masterKey, permutationName, diffusionName);
-
                 File targetKey = resolveSaveKeyFile(targetImage);
                 KeyManager.saveKey(key, targetKey);
 
-                Map<String, Double> permParams = new HashMap<>(CipherUtils.buildPermParams(masterKey, permutationName));
-                Map<String, Double> diffParams = new HashMap<>(CipherUtils.buildDiffParams(masterKey, diffusionName));
+                Map<String, Double> permParams = new HashMap<>(
+                        CipherUtils.buildPermParams(masterKey, permutationName));
+                Map<String, Double> diffParams = new HashMap<>(
+                        CipherUtils.buildDiffParams(masterKey, diffusionName));
                 permParams.put("isParallel", 0.0);
                 diffParams.put("isParallel", 0.0);
 
@@ -451,10 +458,8 @@ public class CipherController {
                         diffusionFactory.get(diffusionName),
                         permParams, diffParams
                 );
-
                 Image result = handleEncrypt(cipher, input);
                 ImageIO.write(result.getImage(), "png", targetImage);
-
                 AppLogger.info("Пакетное шифрование [OK]: " + targetImage.getName());
                 ok.incrementAndGet();
             } catch (Throwable t) {
@@ -467,6 +472,14 @@ public class CipherController {
         AppLogger.info(String.format(
                 "Пакетное шифрование завершено за %d мс. Успешно: %d, Пропущено: %d, Ошибок: %d",
                 duration, ok.get(), skipped.get(), failed.get()));
+
+        if (failed.get() > 0) {
+            ErrorHandler.handle(
+                    String.format("Пакетное шифрование завершено с ошибками.\nУспешно: %d, Пропущено: %d, Ошибок: %d.\nПодробности записаны в лог.",
+                            ok.get(), skipped.get(), failed.get()),
+                    null
+            );
+        }
     }
 
     // ==================================================================
@@ -489,10 +502,9 @@ public class CipherController {
             notifyUser("В папке нет зашифрованных изображений (*_encrypted.png).");
             return;
         }
+
         Arrays.sort(files);
-
         AppLogger.info("Начало пакетной расшифровки. Файлов: " + files.length);
-
         long startTime = System.currentTimeMillis();
         AtomicInteger ok      = new AtomicInteger(0);
         AtomicInteger skipped = new AtomicInteger(0);
@@ -509,6 +521,7 @@ public class CipherController {
                 AppLogger.info("Пропущено (по выбору пользователя): " + file.getName());
                 return;
             }
+
             try {
                 File keyFile = resolveLoadKeyFile(file);
                 if (!keyFile.exists()) {
@@ -516,8 +529,10 @@ public class CipherController {
                 }
                 EncryptionKey key = KeyManager.loadKey(keyFile);
 
-                Map<String, Double> permParams = new HashMap<>(CipherUtils.buildPermParams(key.masterKey, key.permutationSourceName));
-                Map<String, Double> diffParams = new HashMap<>(CipherUtils.buildDiffParams(key.masterKey, key.diffusionSourceName));
+                Map<String, Double> permParams = new HashMap<>(
+                        CipherUtils.buildPermParams(key.masterKey, key.permutationSourceName));
+                Map<String, Double> diffParams = new HashMap<>(
+                        CipherUtils.buildDiffParams(key.masterKey, key.diffusionSourceName));
                 permParams.put("isParallel", 0.0);
                 diffParams.put("isParallel", 0.0);
 
@@ -527,11 +542,9 @@ public class CipherController {
                         diffusionFactory.get(key.diffusionSourceName),
                         permParams, diffParams
                 );
-
                 Image input = Image.loadFromFile(file.getName(), file.getName(), file);
                 Image result = handleDecrypt(cipher, input);
                 ImageIO.write(result.getImage(), "png", targetImage);
-
                 AppLogger.info("Пакетная расшифровка [OK]: " + targetImage.getName());
                 ok.incrementAndGet();
             } catch (Throwable t) {
@@ -544,6 +557,14 @@ public class CipherController {
         AppLogger.info(String.format(
                 "Пакетная расшифровка завершена за %d мс. Успешно: %d, Пропущено: %d, Ошибок: %d",
                 duration, ok.get(), skipped.get(), failed.get()));
+
+        if (failed.get() > 0) {
+            ErrorHandler.handle(
+                    String.format("Пакетная расшифровка завершена с ошибками.\nУспешно: %d, Пропущено: %d, Ошибок: %d.\nПодробности записаны в лог.",
+                            ok.get(), skipped.get(), failed.get()),
+                    null
+            );
+        }
     }
 
     // ==================================================================
@@ -628,6 +649,7 @@ public class CipherController {
                 + ", ключей: " + BENCHMARK_KEYS);
 
         List<BenchmarkResult> allResults = Collections.synchronizedList(new ArrayList<>());
+        int failedRuns = 0;
 
         for (int seed = 0; seed < BENCHMARK_KEYS; seed++) {
             byte[] masterKey = makeKey(seed);
@@ -646,6 +668,7 @@ public class CipherController {
                     AppLogger.info("Бенчмарк для файла " + file.getName()
                             + " (seed=" + seed + ") успешно завершен.");
                 } catch (Throwable t) {
+                    failedRuns++;
                     AppLogger.error("Ошибка при бенчмарке файла: " + file.getName()
                             + " (seed=" + seed + ")", t);
                     System.err.println("Ошибка при бенчмарке файла " + file.getName()
@@ -660,10 +683,24 @@ public class CipherController {
             CsvExporter.export(allResults, "benchmark_" + csvBaseName);
             AppLogger.info("Бенчмарк завершен. Результаты сохранены в CSV.");
         } catch (IOException e) {
-            AppLogger.error("Не удалось сохранить CSV", e);
+            ErrorHandler.handle("Не удалось сохранить результаты бенчмарка в CSV", e);
         }
+
+        if (failedRuns > 0) {
+            ErrorHandler.handle(
+                    "Бенчмарк завершён с ошибками (сбоев: " + failedRuns + "). Подробности записаны в лог.",
+                    null
+            );
+        }
+
         view.showBenchmarkResults(allResults);
+
+        Consumer<List<BenchmarkResult>> benchmarkListener = this.onBenchmarkReady;
+        if (benchmarkListener != null) {
+            benchmarkListener.accept(allResults);
+        }
     }
+
 
     /**
      * Генерирует детерминированный 256-битный мастер-ключ по seed-у.
@@ -676,7 +713,7 @@ public class CipherController {
         return key;
     }
 
-    // --- Методы делегирования (сигнатуры обновлены) ---
+    // --- Методы делегирования ---
 
     public Image handleEncrypt(Cipher cipher, Image input) {
         cipher.setImageInput(input);
