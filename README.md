@@ -46,3 +46,10 @@
 - А.М. Андрианов, И.И. Бойков, Д.Н. Котляров, А.А. Хаснаш. *«Адаптация схемы ключевого
   соглашения Диффи-Хеллмана для обмена метаданными алгоритма фрактального
   шифрования»*.
+
+---
+## Скачать
+
+[![Latest release](https://img.shields.io/github/v/release/ForPlay1/Mandelbrot)](https://github.com/ForPlay1/Mandelbrot/releases/latest)
+
+Установщик Windows: [FractalCipher-1.0.0.exe](https://github.com/ForPlay1/Mandelbrot/releases/latest)
