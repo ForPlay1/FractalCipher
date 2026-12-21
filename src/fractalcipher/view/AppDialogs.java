@@ -10,6 +10,7 @@ import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.Stage;
 import javafx.application.Platform;
+import javafx.stage.Window;
 
 import java.io.File;
 import java.nio.file.Path;
@@ -18,17 +19,48 @@ final class AppDialogs {
 
     private AppDialogs() {}
 
+    private static Window currentOwner() {
+        return Window.getWindows().stream()
+                .filter(Window::isShowing)
+                .filter(Window::isFocused)
+                .findFirst()
+                .orElseGet(() -> Window.getWindows().stream()
+                        .filter(Window::isShowing)
+                        .reduce((a, b) -> b)
+                        .orElse(null));
+    }
+
     static void showAlert(String message) {
-        runOnFxThread(() -> new Alert(Alert.AlertType.INFORMATION, message).showAndWait());
+        runOnFxThread(() -> {
+            try {
+                Alert alert = new Alert(Alert.AlertType.INFORMATION);
+                Window owner = currentOwner();
+                if (owner != null) alert.initOwner(owner);
+                alert.setTitle("Сообщение");
+                alert.setHeaderText(null);
+                alert.setContentText(message);
+                alert.showAndWait();
+            } catch (Throwable t) {
+                System.err.println("[AppDialogs] showAlert failed: " + t);
+                t.printStackTrace();
+            }
+        });
     }
 
     static void showError(String message) {
         runOnFxThread(() -> {
-            Alert alert = new Alert(Alert.AlertType.ERROR);
-            alert.setTitle("Ошибка");
-            alert.setHeaderText("Произошла ошибка при выполнении операции");
-            alert.setContentText(message);
-            alert.showAndWait();
+            try {
+                Alert alert = new Alert(Alert.AlertType.ERROR);
+                Window owner = currentOwner();
+                if (owner != null) alert.initOwner(owner);
+                alert.setTitle("Ошибка");
+                alert.setHeaderText("Произошла ошибка при выполнении операции");
+                alert.setContentText(message);
+                alert.showAndWait();
+            } catch (Throwable t) {
+                System.err.println("[AppDialogs] showError failed: " + t);
+                t.printStackTrace();
+            }
         });
     }
 
@@ -82,11 +114,15 @@ final class AppDialogs {
                 AppSettings.setKeysDir((Path) keysField.getUserData());
                 AppSettings.setLogsDir((Path) logsField.getUserData());
 
-                Path newLogsDir = AppSettings.getLogsDir().toAbsolutePath().normalize();
-                if (!oldLogsDir.equals(newLogsDir)) {
-                    AppLogger.reconfigure(newLogsDir);
+                try {
+                    Path newLogsDir = AppSettings.getLogsDir().toAbsolutePath().normalize();
+                    if (!oldLogsDir.equals(newLogsDir)) {
+                        AppLogger.reconfigure(newLogsDir);
+                    }
+                    AppLogger.info("Настройки папок обновлены.");
+                } catch (Throwable t) {
+                    showError("Не удалось применить настройки логов: " + t.getMessage());
                 }
-                AppLogger.info("Настройки папок обновлены.");
             }
         });
     }
@@ -211,11 +247,14 @@ final class AppDialogs {
 
     private static void runOnFxThread(Runnable action) {
         if (Platform.isFxApplicationThread()) {
-            action.run();
+            boolean noWindow = Window.getWindows().stream().noneMatch(Window::isShowing);
+            if (noWindow) {
+                Platform.runLater(action);
+            } else {
+                action.run();
+            }
         } else {
             Platform.runLater(action);
         }
     }
-
-
 }

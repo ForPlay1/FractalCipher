@@ -1,7 +1,6 @@
 package fractalcipher.utils;
 
 import fractalcipher.config.AppSettings;
-import fractalcipher.exception.ErrorHandler;
 
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -23,59 +22,95 @@ public class AppLogger {
     }
 
     static {
-        configureHandlers(AppSettings.getLogsDir());
+        Path initialDir = null;
+        try {
+            initialDir = AppSettings.getLogsDir();
+        } catch (Throwable t) {
+            System.err.println("[AppLogger] AppSettings.getLogsDir() failed: " + t);
+        }
+        configureHandlers(initialDir != null ? initialDir : fallbackLogsDir());
+
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             for (Handler h : LOGGER.getHandlers()) {
-                h.flush();
-                h.close();
+                try {
+                    h.flush();
+                    h.close();
+                } catch (Exception ignored) {}
             }
         }));
+    }
+
+    private static Path fallbackLogsDir() {
+        String localAppData = System.getenv("LOCALAPPDATA");
+        if (localAppData != null && !localAppData.isBlank()) {
+            return Path.of(localAppData, "FractalCipher", "logs");
+        }
+        String userHome = System.getProperty("user.home");
+        if (userHome != null && !userHome.isBlank()) {
+            return Path.of(userHome, ".fractalcipher", "logs");
+        }
+        return Path.of(System.getProperty("java.io.tmpdir"), "FractalCipher", "logs");
     }
 
     public static synchronized void reconfigure(Path logDir) {
         for (Handler h : LOGGER.getHandlers()) {
             LOGGER.removeHandler(h);
-            h.flush();
-            h.close();
+            try {
+                h.flush();
+                h.close();
+            } catch (Exception ignored) {}
         }
         initialized = false;
-        configureHandlers(logDir);
+        configureHandlers(logDir != null ? logDir : fallbackLogsDir());
     }
 
     private static void configureHandlers(Path logDir) {
         try {
             Files.createDirectories(logDir);
+            createHandlers(logDir);
+        } catch (Throwable first) {
+            System.err.println("[AppLogger] Не удалось открыть " + logDir + ": " + first);
+            Path fallback = fallbackLogsDir();
+            try {
+                Files.createDirectories(fallback);
+                createHandlers(fallback);
+            } catch (Throwable second) {
+                System.err.println("[AppLogger] Fallback " + fallback + " тоже недоступен: " + second);
+            }
+        }
+    }
 
-            FileHandler fileHandler = new FileHandler(
-                    logDir.resolve("app-%g.log").toString(),
-                    5 * 1024 * 1024,
-                    5,
-                    true
-            );
-            fileHandler.setFormatter(new LogFormatter());
-            fileHandler.setLevel(Level.INFO);
+    private static void createHandlers(Path logDir) throws IOException {
+        FileHandler fileHandler = new FileHandler(
+                logDir.resolve("app-%g.log").toString(),
+                5 * 1024 * 1024,
+                5,
+                true
+        );
+        fileHandler.setFormatter(new LogFormatter());
+        fileHandler.setLevel(Level.INFO);
 
-            FileHandler criticalHandler = new FileHandler(
-                    logDir.resolve("critical.log").toString(),
-                    true
-            );
-            criticalHandler.setFormatter(new LogFormatter());
-            criticalHandler.setLevel(Level.SEVERE);
+        FileHandler criticalHandler = new FileHandler(
+                logDir.resolve("critical.log").toString(),
+                true
+        );
+        criticalHandler.setFormatter(new LogFormatter());
+        criticalHandler.setLevel(Level.SEVERE);
 
+        LOGGER.addHandler(fileHandler);
+        LOGGER.addHandler(criticalHandler);
+        LOGGER.setLevel(Level.ALL);
+        LOGGER.setUseParentHandlers(false);
+
+        if (System.console() != null) {
             ConsoleHandler consoleHandler = new ConsoleHandler();
             consoleHandler.setFormatter(new LogFormatter());
             consoleHandler.setLevel(Level.INFO);
-
-            LOGGER.addHandler(fileHandler);
-            LOGGER.addHandler(criticalHandler);
             LOGGER.addHandler(consoleHandler);
-            LOGGER.setUseParentHandlers(false);
-
-            initialized = true;
-        } catch (IOException e) {
-            // При недоступности ФС работаем в fallback-режиме (вывод в консоль)
-            ErrorHandler.handle(e);
         }
+
+        initialized = true;
+        LOGGER.info("Logger initialized, dir=" + logDir.toAbsolutePath());
     }
 
     public static void info(String message) {

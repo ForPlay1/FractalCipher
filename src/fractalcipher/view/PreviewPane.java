@@ -93,7 +93,11 @@ class PreviewPane {
             switchButton.setSelected(true);
             updateDisplay();
         } catch (Exception ex) {
-            AppLogger.error("Не удалось загрузить изображение для предпросмотра", ex);
+            try {
+                AppLogger.error("Не удалось загрузить изображение для предпросмотра", ex);
+            } catch (Throwable ignored) {
+                ex.printStackTrace();
+            }
         }
     }
 

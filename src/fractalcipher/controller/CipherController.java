@@ -16,8 +16,6 @@ import fractalcipher.network.EcdhKeyExchange;
 import fractalcipher.network.NetworkTransferManager;
 import fractalcipher.utils.CipherUtils;
 import fractalcipher.utils.AppLogger;
-import fractalcipher.view.ConsoleView;
-import fractalcipher.view.ImageView;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -52,7 +50,6 @@ public class CipherController {
 
     private final PermutationSourceFactory permutationFactory = new PermutationSourceFactory();
     private final DiffusionSourceFactory diffusionFactory = new DiffusionSourceFactory();
-    private final ImageView view = new ConsoleView();
 
     /** Количество разных ключей для проверки стабильности. */
     private static final int BENCHMARK_KEYS = 5;
@@ -123,6 +120,7 @@ public class CipherController {
         if (output != null) AppLogger.info("Выход: " + output.getAbsolutePath());
 
         try {
+            boolean ok = true;
             switch (mode) {
                 case BENCRYPT -> runBatchEncrypt(task.perm().getName(), task.diff().getName(), input, output, skipFiles);
                 case BENDECRYPT -> runBatchDecrypt(input, output, skipFiles);
@@ -137,16 +135,30 @@ public class CipherController {
                             task.encryptionMode() != null ? task.encryptionMode() : EncryptionMode.FULL
                     );
                 }
-                case NETWORK_SEND -> runNetworkSend(task.perm(), task.diff(), input, task.targetIp(),
+                case NETWORK_SEND -> ok = runNetworkSend(task.perm(), task.diff(), input, task.targetIp(),
                         task.encryptionMode() != null ? task.encryptionMode() : EncryptionMode.FULL);
                 case NETWORK_RECEIVE -> {
                     NetworkTransferManager.startDiscoveryListener();
-                    runNetworkReceive(output);
+                    try {
+                        runNetworkReceive(output);
+                    } finally {
+                        NetworkTransferManager.stopDiscoveryListener();
+                    }
                 }
             }
-            AppLogger.info("Операция успешно завершена.");
+            if (ok) {
+                AppLogger.info("Операция успешно завершена.");
+            } else {
+                AppLogger.warning("Операция завершена с ошибкой, подробности выше.");
+            }
         } catch (Throwable ex) {
-            ErrorHandler.handle("Операция аварийно завершена", ex);
+            // === ИЗМЕНЕНО === защита от повторного падения ErrorHandler
+            try {
+                ErrorHandler.handle("Операция аварийно завершена", ex);
+            } catch (Throwable t) {
+                ex.printStackTrace();
+                t.printStackTrace();
+            }
         }
     }
 
@@ -169,29 +181,26 @@ public class CipherController {
      * Режим отправителя: подключается, обменивается ключами ECDH,
      * шифрует файл и отправляет его.
      */
-    private void runNetworkSend(PermutationMode perm, DiffusionMode diff, File inputFile,
-                                String targetIp, EncryptionMode encryptionMode) {
+    private boolean runNetworkSend(PermutationMode perm, DiffusionMode diff, File inputFile,
+                                   String targetIp, EncryptionMode encryptionMode) {
         if (targetIp == null || targetIp.trim().isEmpty()) {
             notifyUser("Введите IP-адрес получателя.");
-            return;
+            return false;
         }
         if (inputFile == null || perm == null || diff == null) {
             notifyUser("Для отправки нужен файл, перестановка и диффузия.");
-            return;
+            return false;
         }
 
         AppLogger.info("Сетевой режим: ОТПРАВИТЕЛЬ. Подключение к " + targetIp);
-        System.out.println("Подключение к " + targetIp + ":" + NetworkTransferManager.DEFAULT_PORT + "...");
 
         try {
             EcdhKeyExchange ecdh = new EcdhKeyExchange();
 
-            // 1. Подключаемся и обмениваемся ключами (получаем masterKey)
             try (NetworkTransferManager.SenderSession session =
                          NetworkTransferManager.connectAsSender(targetIp, NetworkTransferManager.DEFAULT_PORT, ecdh)) {
                 byte[] masterKey = session.getMasterKey();
 
-                // 2. Шифруем файл
                 Image image = Image.loadFromFile(inputFile.getName(), inputFile.getName(), inputFile);
                 Map<String, Double> permParams = new HashMap<>(CipherUtils.buildPermParams(masterKey, perm.getName()));
                 Map<String, Double> diffParams = new HashMap<>(CipherUtils.buildDiffParams(masterKey, diff.getName()));
@@ -206,16 +215,13 @@ public class CipherController {
                 );
                 Image encrypted = handleEncrypt(cipher, image);
 
-                // 3. Конвертируем в байты и формируем пакет
                 ByteArrayOutputStream baos = new ByteArrayOutputStream();
                 ImageIO.write(encrypted.getImage(), "png", baos);
                 NetworkTransferManager.NetworkPacket packet = new NetworkTransferManager.NetworkPacket(
                         perm.getName(), diff.getName(), inputFile.getName(), baos.toByteArray(), encryptionMode);
 
-                // 4. Отправляем
                 session.sendPacket(packet);
 
-                // 5. Сохраняем локальную копию зашифрованного файла (для UI)
                 File localEncrypted = new File(inputFile.getParent(),
                         CipherUtils.safeStem(inputFile.getName()) + "_encrypted_net.png");
                 ImageIO.write(encrypted.getImage(), "png", localEncrypted);
@@ -224,29 +230,37 @@ public class CipherController {
                 AppLogger.info("Файл успешно отправлен получателю " + targetIp);
                 notifyUser("Файл успешно отправлен на " + targetIp
                         + "\n\nЗашифрованная копия сохранена: " + localEncrypted.getName());
+                return true;
             }
-        } catch (Exception e) {
-            ErrorHandler.handle("Ошибка сетевого режима (Отправитель)", e);
+        } catch (Throwable e) {
+            try {
+                ErrorHandler.handle("Ошибка сетевого режима (Отправитель)", e);
+            } catch (Throwable t) {
+                e.printStackTrace();
+            }
+            return false;
         }
     }
 
     /**
      * Режим получателя: ожидает подключения, принимает файл и расшифровывает его.
      */
-    private void runNetworkReceive(File outputDir) {
-        AppLogger.info("Сетевой режим: ПОЛУЧАТЕЛЬ. Ожидание подключения...");
-        System.out.println("Ожидание подключения на порту " + NetworkTransferManager.DEFAULT_PORT + "...");
-        notifyUser("Ожидание подключения отправителя на порту " + NetworkTransferManager.DEFAULT_PORT + "...");
+    private boolean runNetworkReceive(File outputDir) {
+        if (outputDir == null) {
+            notifyUser("Не выбрана папка для сохранения принятого файла.");
+            return false;
+        }
+
+        AppLogger.info("Сетевой режим: ПОЛУЧАТЕЛЬ. Ожидание подключения на порту "
+                + NetworkTransferManager.DEFAULT_PORT + "...");
 
         try {
             EcdhKeyExchange ecdh = new EcdhKeyExchange();
 
-            // 1. Открываем сервер, ждем отправителя, обмениваемся ключами
             try (NetworkTransferManager.ReceiverSession session =
                          NetworkTransferManager.openAsReceiver(NetworkTransferManager.DEFAULT_PORT, ecdh)) {
                 byte[] masterKey = session.getMasterKey();
 
-                // 2. Принимаем пакет
                 NetworkTransferManager.NetworkPacket packet = session.receivePacket();
                 EncryptionMode encMode = packet.encryptionMode();
                 if (encMode == null) encMode = EncryptionMode.FULL;
@@ -254,7 +268,6 @@ public class CipherController {
                 AppLogger.info("Получены данные файла: " + packet.originalFileName()
                         + " [" + packet.permutationName() + " + " + packet.diffusionName() + "]");
 
-                // 3. Расшифровываем
                 ByteArrayInputStream bais = new ByteArrayInputStream(packet.encryptedImageBytes());
                 BufferedImage encryptedBuffered = ImageIO.read(bais);
                 Image encryptedImage = new Image("net_in", packet.originalFileName(),
@@ -276,17 +289,21 @@ public class CipherController {
                 );
                 Image decryptedImage = handleDecrypt(cipher, encryptedImage);
 
-                // 4. Сохраняем файл
-                File saveDir = (outputDir != null) ? outputDir : new File(".");
-                File outFile = new File(saveDir, "received_" + packet.originalFileName());
+                File outFile = new File(outputDir, "received_" + packet.originalFileName());
                 ImageIO.write(decryptedImage.getImage(), "png", outFile);
 
                 if (onResultReady != null) onResultReady.accept(outFile);
                 AppLogger.info("Файл успешно получен и расшифрован: " + outFile.getAbsolutePath());
                 notifyUser("Файл успешно получен и сохранен:\n" + outFile.getAbsolutePath());
+                return true;
             }
-        } catch (Exception e) {
-            ErrorHandler.handle("Ошибка сетевого режима (Получатель)", e);
+        } catch (Throwable e) {
+            try {
+                ErrorHandler.handle("Ошибка сетевого режима (Получатель)", e);
+            } catch (Throwable t) {
+                e.printStackTrace();
+            }
+            return false;
         }
     }
 
@@ -692,8 +709,6 @@ public class CipherController {
                     null
             );
         }
-
-        view.showBenchmarkResults(allResults);
 
         Consumer<List<BenchmarkResult>> benchmarkListener = this.onBenchmarkReady;
         if (benchmarkListener != null) {

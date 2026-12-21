@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class NetworkTransferManager {
 
@@ -19,6 +20,9 @@ public class NetworkTransferManager {
     private static final String DISCOVER_MSG = "FRACTAL_CIPHER_DISCOVER";
     private static final String RESPONSE_MSG = "FRACTAL_CIPHER_HERE";
     private static final int CONNECT_TIMEOUT_MS = 5000;
+
+    private static final AtomicBoolean DISCOVERY_STARTED = new AtomicBoolean(false);
+    private static volatile DatagramSocket discoverySocket;
 
     public record NetworkPacket(
             String permutationName,
@@ -32,9 +36,19 @@ public class NetworkTransferManager {
     }
 
     public static void startDiscoveryListener() {
+        if (!DISCOVERY_STARTED.compareAndSet(false, true)) {
+            AppLogger.info("UDP discovery listener уже запущен");
+            return;
+        }
+
         Thread listener = new Thread(() -> {
-            try (DatagramSocket socket = new DatagramSocket(DISCOVERY_PORT)) {
+            try (DatagramSocket socket = new DatagramSocket(null)) {
+                socket.setReuseAddress(true);
                 socket.setBroadcast(true);
+                socket.bind(new InetSocketAddress(DISCOVERY_PORT));
+                discoverySocket = socket;
+                AppLogger.info("UDP discovery listener слушает порт " + DISCOVERY_PORT);
+
                 byte[] buf = new byte[256];
                 byte[] respBytes = RESPONSE_MSG.getBytes(StandardCharsets.UTF_8);
 
@@ -44,17 +58,32 @@ public class NetworkTransferManager {
                     String msg = new String(packet.getData(), 0, packet.getLength(), StandardCharsets.UTF_8);
 
                     if (DISCOVER_MSG.equals(msg)) {
+                        AppLogger.info("Discovery probe от " + packet.getAddress().getHostAddress()
+                                + ":" + packet.getPort());
                         DatagramPacket response = new DatagramPacket(
                                 respBytes, respBytes.length, packet.getAddress(), packet.getPort());
                         socket.send(response);
                     }
                 }
-            } catch (IOException e) {
-                AppLogger.warning("UDP listener остановлен: " + e.getMessage());
+            } catch (Throwable e) {
+                AppLogger.error("UDP discovery listener остановлен на порту " + DISCOVERY_PORT, e);
+            } finally {
+                DISCOVERY_STARTED.set(false);
+                discoverySocket = null;
             }
         }, "udp-discovery-listener");
         listener.setDaemon(true);
         listener.start();
+    }
+
+    public static void stopDiscoveryListener() {
+        DatagramSocket s = discoverySocket;
+        if (s != null) {
+            try {
+                s.close();
+            } catch (Exception ignored) {}
+        }
+        DISCOVERY_STARTED.set(false);
     }
 
     public static List<String> discoverReceivers(int timeoutMs) {
@@ -63,10 +92,29 @@ public class NetworkTransferManager {
             socket.setBroadcast(true);
             byte[] reqBytes = DISCOVER_MSG.getBytes(StandardCharsets.UTF_8);
 
-            sendProbe(socket, reqBytes, "255.255.255.255");
-            sendProbe(socket, reqBytes, "127.0.0.1");
+            Set<String> targets = new LinkedHashSet<>();
+            targets.add("255.255.255.255");
+            targets.add("127.0.0.1");
+            try {
+                var ifaces = NetworkInterface.getNetworkInterfaces();
+                while (ifaces.hasMoreElements()) {
+                    NetworkInterface ni = ifaces.nextElement();
+                    if (!ni.isUp() || ni.isLoopback()) continue;
+                    for (InterfaceAddress ia : ni.getInterfaceAddresses()) {
+                        InetAddress b = ia.getBroadcast();
+                        if (b != null) targets.add(b.getHostAddress());
+                    }
+                }
+            } catch (SocketException e) {
+                AppLogger.warning("Не удалось перечислить сетевые интерфейсы: " + e.getMessage());
+            }
 
-            socket.setSoTimeout(timeoutMs);
+            AppLogger.info("Discovery probes -> " + targets);
+            for (String t : targets) {
+                sendProbe(socket, reqBytes, t);
+            }
+
+            socket.setSoTimeout(200);
             long deadline = System.currentTimeMillis() + timeoutMs;
 
             while (System.currentTimeMillis() < deadline) {
@@ -76,14 +124,16 @@ public class NetworkTransferManager {
                     socket.receive(rpacket);
                     String msg = new String(rpacket.getData(), 0, rpacket.getLength(), StandardCharsets.UTF_8);
                     if (RESPONSE_MSG.equals(msg)) {
-                        ips.add(rpacket.getAddress().getHostAddress());
+                        String ip = rpacket.getAddress().getHostAddress();
+                        ips.add(ip);
+                        AppLogger.info("Discovery response от " + ip);
                     }
-                } catch (SocketTimeoutException e) {
-                    break;
+                } catch (SocketTimeoutException ignored) {
                 }
             }
-        } catch (IOException e) {
-            AppLogger.warning("Ошибка поиска устройств: " + e.getMessage());
+            AppLogger.info("Discovery завершён, найдено: " + ips);
+        } catch (Throwable e) {
+            AppLogger.error("Ошибка поиска устройств", e);
         }
         return new ArrayList<>(ips);
     }
@@ -125,7 +175,10 @@ public class NetworkTransferManager {
     public static SenderSession connectAsSender(String targetIp, int port, EcdhKeyExchange ecdh) throws Exception {
         Socket socket = new Socket();
         try {
+            AppLogger.info("Подключение к " + targetIp + ":" + port);
             socket.connect(new InetSocketAddress(targetIp, port), CONNECT_TIMEOUT_MS);
+            socket.setTcpNoDelay(true);
+
             ObjectOutputStream out = new ObjectOutputStream(socket.getOutputStream());
             out.flush();
             ObjectInputStream in = new ObjectInputStream(socket.getInputStream());
@@ -135,9 +188,11 @@ public class NetworkTransferManager {
 
             byte[] receiverKey = (byte[]) in.readObject();
             byte[] masterKey = ecdh.generateSharedSecret(receiverKey);
-
+            AppLogger.info("ECDH на отправителе завершён");
             return new SenderSession(socket, out, masterKey);
-        } catch (Exception e) {
+        } catch (Throwable e) {
+            AppLogger.error("Не удалось подключиться к " + targetIp + ":" + port
+                    + ". Проверьте брандмауэр Windows и что приёмник запущен", e);
             closeQuietly(socket);
             throw e;
         }
@@ -166,30 +221,37 @@ public class NetworkTransferManager {
 
         @Override
         public void close() throws IOException {
+            stopDiscoveryListener();
             closeQuietly(socket);
             closeQuietly(serverSocket);
         }
     }
 
     public static ReceiverSession openAsReceiver(int port, EcdhKeyExchange ecdh) throws Exception {
-        ServerSocket serverSocket = new ServerSocket(port);
-        Socket socket = null;
+        ServerSocket serverSocket = new ServerSocket();
         try {
-            socket = serverSocket.accept();
+            serverSocket.setReuseAddress(true);
+            serverSocket.bind(new InetSocketAddress(port));
+            AppLogger.info("Ожидание подключения на TCP порту " + port);
+
+            Socket socket = serverSocket.accept();
+            socket.setTcpNoDelay(true);
+            AppLogger.info("Подключился отправитель: " + socket.getRemoteSocketAddress());
+
             ObjectOutputStream out = new ObjectOutputStream(socket.getOutputStream());
             out.flush();
             ObjectInputStream in = new ObjectInputStream(socket.getInputStream());
 
             byte[] senderKey = (byte[]) in.readObject();
-
             out.writeObject(ecdh.getPublicKey());
             out.flush();
 
             byte[] masterKey = ecdh.generateSharedSecret(senderKey);
-
+            AppLogger.info("ECDH на приёмнике завершён");
             return new ReceiverSession(serverSocket, socket, in, masterKey);
-        } catch (Exception e) {
-            closeQuietly(socket);
+        } catch (Throwable e) {
+            AppLogger.error("Ошибка приёмника на порту " + port
+                    + ". Проверьте брандмауэр Windows (разрешите FractalCipher.exe, TCP " + port + ")", e);
             closeQuietly(serverSocket);
             throw e;
         }

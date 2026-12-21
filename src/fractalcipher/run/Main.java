@@ -22,7 +22,13 @@ public class Main extends Application {
 
     @Override
     public void start(Stage stage) {
-        Thread.setDefaultUncaughtExceptionHandler((t, e) -> ErrorHandler.handle(e));
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+            try {
+                ErrorHandler.handle(e);
+            } catch (Throwable ignored) {
+                e.printStackTrace();
+            }
+        });
 
         try {
             MainView view = new MainView(controller);
@@ -42,7 +48,13 @@ public class Main extends Application {
                         try {
                             controller.processTask(task);
                         } catch (Throwable t) {
-                            ErrorHandler.handle("Критическая ошибка при выполнении задачи", t);
+                            // === ИЗМЕНЕНО === защита от повторного падения
+                            try {
+                                ErrorHandler.handle("Критическая ошибка при выполнении задачи", t);
+                            } catch (Throwable t2) {
+                                t.printStackTrace();
+                                t2.printStackTrace();
+                            }
                         }
                     })
             );
@@ -52,7 +64,6 @@ public class Main extends Application {
                     stage.getIcons().add(new javafx.scene.image.Image(iconStream));
                 }
             } catch (Exception ignored) {
-                // иконка не критична — окно откроется со стандартной
             }
 
             Scene scene = new Scene(view.getRoot(), 1300, 750);
@@ -60,8 +71,13 @@ public class Main extends Application {
             stage.setScene(scene);
             stage.show();
         } catch (Throwable t) {
-            String safeMsg = ErrorHandler.handle(t);
-            System.err.println(safeMsg);
+            // === ИЗМЕНЕНО === защита от повторного падения
+            try {
+                String safeMsg = ErrorHandler.handle(t);
+                System.err.println(safeMsg);
+            } catch (Throwable t2) {
+                t.printStackTrace();
+            }
             Platform.exit();
         }
     }
@@ -75,9 +91,12 @@ public class Main extends Application {
         try {
             launch(args);
         } catch (Throwable t) {
-            System.err.println(ErrorHandler.handle(t));
+            try {
+                System.err.println(ErrorHandler.handle(t));
+            } catch (Throwable t2) {
+                t.printStackTrace();
+            }
             System.exit(1);
         }
     }
-
 }

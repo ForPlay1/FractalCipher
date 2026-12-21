@@ -6,6 +6,8 @@ import fractalcipher.config.PermutationMode;
 import fractalcipher.domain.EncryptionMode;
 import fractalcipher.controller.CipherController;
 import fractalcipher.model.CipherTask;
+import fractalcipher.network.NetworkTransferManager;
+import fractalcipher.utils.AppLogger;
 import fractalcipher.utils.CipherUtils;
 import fractalcipher.utils.FileConflictResolver;
 
@@ -452,23 +454,35 @@ public class MainView {
         networkHintLabel.setStyle("-fx-text-fill: #9ad; -fx-font-size: 11px;");
 
         Thread searchThread = new Thread(() -> {
-            List<String> found = controller.discoverNetworkDevices();
+            List<String> found;
+            try {
+                found = controller.discoverNetworkDevices();
+            } catch (Throwable t) {
+                found = List.of();
+                try {
+                    AppLogger.error("Ошибка поиска устройств", t);
+                } catch (Throwable ignored) {
+                    t.printStackTrace();
+                }
+            }
+
+            final List<String> result = found;
             Platform.runLater(() -> {
                 findBtn.setDisable(false);
                 findBtn.setText("Найти");
-                ipAddressField.getItems().setAll(found);
+                ipAddressField.getItems().setAll(result);
 
-                if (found.isEmpty()) {
+                if (result.isEmpty()) {
                     networkHintLabel.setText("Никого не найдено. Убедитесь, что получатель нажал «Ожидать файл», или введите IP вручную.");
                     networkHintLabel.setStyle("-fx-text-fill: #f0a500; -fx-font-size: 11px;");
                     if (manualClick) {
                         AppDialogs.showAlert("Активные получатели в локальной сети не найдены.\n\nПопросите получателя нажать «Получить» → «Ожидать файл» или введите его IP вручную.");
                     }
                 } else {
-                    networkHintLabel.setText("Найдено устройств: " + found.size() + ". Выберите IP из списка.");
+                    networkHintLabel.setText("Найдено устройств: " + result.size() + ". Выберите IP из списка.");
                     networkHintLabel.setStyle("-fx-text-fill: #4caf50; -fx-font-size: 11px;");
-                    if (found.size() == 1 && getEnteredIp().isEmpty()) {
-                        ipAddressField.setValue(found.get(0));
+                    if (result.size() == 1 && getEnteredIp().isEmpty()) {
+                        ipAddressField.setValue(result.get(0));
                     } else if (manualClick) {
                         ipAddressField.show();
                     }
@@ -818,6 +832,7 @@ public class MainView {
             }
 
             if (mode == CipherMode.NETWORK_RECEIVE) {
+                NetworkTransferManager.startDiscoveryListener();
                 setTransferBusy(true, "Ожидаем подключение отправителя (IP: " + CipherUtils.getLocalIpAddress() + ")...");
             } else if (mode == CipherMode.NETWORK_SEND) {
                 setTransferBusy(true, "Шифруем и отправляем на " + ip + "...");
