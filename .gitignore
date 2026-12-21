@@ -40,5 +40,14 @@ logs/
 # Бенчмарки
 benchmarks/
 
+# IntelliJ build output
 .idea/
 *.iml
+
+# Собранные бинарники
+*.exe
+*.msi
+fractalcipher-package/
+
+# Прочее
+Thumbs.db
