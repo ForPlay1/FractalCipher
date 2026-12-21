@@ -1,0 +1,7 @@
+Manifest-Version: 1.0
+Main-Class: fractalcipher.run.Main
+Class-Path: javafx.base.jar javafx.media.jar jfx.incubator.input.jar jfx
+ .incubator.richtext.jar javafx.web.jar jdk.jsobject.jar javafx.fxml.jar
+  javafx-swt.jar javafx.graphics.jar javafx.controls.jar javafx.swing.ja
+ r
+

@@ -47,6 +47,14 @@ public class Main extends Application {
                     })
             );
 
+            try (var iconStream = getClass().getResourceAsStream("/icon.png")) {
+                if (iconStream != null) {
+                    stage.getIcons().add(new javafx.scene.image.Image(iconStream));
+                }
+            } catch (Exception ignored) {
+                // иконка не критична — окно откроется со стандартной
+            }
+
             Scene scene = new Scene(view.getRoot(), 1300, 750);
             stage.setTitle("Фрактальное шифрование");
             stage.setScene(scene);
