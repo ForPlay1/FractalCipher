@@ -17,12 +17,6 @@
 - **5 готовых пресетов** (топ-5 по результатам исследования).
 - **Бенчмарк**: перебор комбинаций с метриками NPCR, UACI, энтропия,
   корреляция, MSE, время.
----
-
-## Требования
-
-- **JDK 27**
-- **JavaFX 27** SDK
 
 ---
 
@@ -50,6 +44,6 @@
 ---
 ## Скачать
 
-[![Latest release](https://img.shields.io/github/v/release/ForPlay1/Mandelbrot)](https://github.com/ForPlay1/Mandelbrot/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/ForPlay1/FractalCipher)](https://github.com/ForPlay1/FractalCipher/releases/latest)
 
-Установщик Windows: [FractalCipher-1.0.0.exe](https://github.com/ForPlay1/Mandelbrot/releases/latest)
+Установщик Windows: [FractalCipher-1.0.1.exe](https://github.com/ForPlay1/FractalCipher/releases/latest)
